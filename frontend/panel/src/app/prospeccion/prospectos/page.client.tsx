@@ -198,6 +198,13 @@ type VerificationFeedbackState = {
   status: "loading" | "success" | "error"
   title: string
   message: string
+  results?: Array<{
+    id: string
+    name: string
+    phoneStatus?: string | null
+    carrierType?: string | null
+    emailStatus?: string | null
+  }>
 }
 
 type ContactDrawerData = {
@@ -2759,7 +2766,10 @@ function ProspectosView() {
       }>,
     ) => {
       if (!updates.length) return
-      const updateMap = new Map(updates.map((item) => [item.prospecto_id, item]))
+      const updateMap = new Map<string, (typeof updates)[number]>()
+      for (const update of updates) {
+        updateMap.set(update.prospecto_id, { ...updateMap.get(update.prospecto_id), ...update })
+      }
       setItems((prev) =>
         prev.map((item) => {
           const update = updateMap.get(item.id)
@@ -2769,7 +2779,7 @@ function ProspectosView() {
             lookup_status: update.lookup_status ?? item.lookup_status,
             website_lookup_status: update.website_lookup_status ?? item.website_lookup_status,
             email_lookup_status: update.email_lookup_status ?? item.email_lookup_status,
-            carrier_type: update.carrier_type ?? item.carrier_type,
+            carrier_type: update.carrier_type === undefined ? item.carrier_type : update.carrier_type,
             website_http_status:
               typeof update.website_http_status === "number" ? update.website_http_status : item.website_http_status,
             website_final_url: update.website_final_url ?? item.website_final_url,
@@ -3088,22 +3098,25 @@ function ProspectosView() {
     }
   }, [applyLookupUpdates, fetchProspectos, offset, refreshProspectosSummaries, selectedIds])
 
+  const fullValidationIds = useMemo(() => currentIds.filter((id) => selected.has(id)), [currentIds, selected])
+
   const handleVerifyFull = useCallback(async () => {
-    if (!selectedIds.length) return
+    if (!fullValidationIds.length) return
     setAction("full_lookup")
     setBanner(null)
     setVerificationDialog({
       open: true,
       status: "loading",
       title: "Procesando solicitud",
-      message: `Procesando ${selectedIds.length} prospectos...`,
+      message: `Procesando ${fullValidationIds.length} prospectos...`,
     })
     try {
       const response = await verificarCompletoProspectos({
-        prospecto_ids: selectedIds,
+        prospecto_ids: fullValidationIds,
         reintentar: true,
         check_smtp: true,
       })
+      await fetchProspectos(offset)
       applyLookupUpdates(
         [
           ...(response.telefonos?.detalles ?? []).map((item) => ({
@@ -3125,6 +3138,20 @@ function ProspectosView() {
           })),
         ],
       )
+      const phoneById = new Map(response.telefonos?.detalles.map((item) => [item.prospecto_id, item]))
+      const emailById = new Map(response.correos?.detalles.map((item) => [item.prospecto_id, item]))
+      const prospectById = new Map(items.map((item) => [item.id, item]))
+      const results = fullValidationIds.map((id) => {
+        const prospect = prospectById.get(id)
+        const phone = phoneById.get(id)
+        return {
+          id,
+          name: prospect?.display_name || prospect?.nombre_comercial || prospect?.titulo || id,
+          phoneStatus: phone?.lookup_status,
+          carrierType: phone?.carrier_type,
+          emailStatus: emailById.get(id)?.email_lookup_status,
+        }
+      })
       const phones = response.telefonos?.procesados ?? 0
       const websites = response.sitios_web?.procesados ?? 0
       const emails = response.correos?.procesados ?? 0
@@ -3134,8 +3161,8 @@ function ProspectosView() {
         status: response.parcial ? "error" : "success",
         title: response.parcial ? "Operación con error" : "Operación completada",
         message: `${prefix} Teléfonos: ${phones}, Sitios: ${websites}, Correos: ${emails}.`,
+        results,
       })
-      await fetchProspectos(offset)
       refreshProspectosSummaries()
     } catch (err) {
       const message = err instanceof Error ? err.message : "No se pudo ejecutar la validación completa."
@@ -3148,7 +3175,7 @@ function ProspectosView() {
     } finally {
       setAction(null)
     }
-  }, [applyLookupUpdates, fetchProspectos, offset, refreshProspectosSummaries, selectedIds])
+  }, [applyLookupUpdates, fetchProspectos, items, offset, refreshProspectosSummaries, fullValidationIds])
 
   const loadCampaignFilterOptions = useCallback(async () => {
     setCampaignFilterLoading(true)
@@ -4583,10 +4610,10 @@ function ProspectosView() {
                 variant="secondary"
                 size="sm"
                 onClick={() => void handleVerifyFull()}
-                disabled={!selectedCount || action !== null}
+                disabled={!fullValidationIds.length || action !== null}
               >
                 <IconSparkles className={cn("mr-1.5 size-4", action === "full_lookup" && "animate-spin")} />
-                Validación completa
+                Validación completa{fullValidationIds.length ? ` (${fullValidationIds.length})` : ""}
               </Button>
               <Button
                 variant="outline"
@@ -4952,11 +4979,22 @@ function ProspectosView() {
                                         <span className="min-w-0 flex-1 truncate text-[11px] font-medium" title={`Teléfono: ${phoneLabel || "—"}`}>
                                           Teléfono: {phoneLabel || "—"}
                                         </span>
+                                        {prospecto.lookup_status ? (
+                                          <LookupStatusBadge status={prospecto.lookup_status} className="text-[10px]" />
+                                        ) : null}
+                                        {prospecto.lookup_status === "verificado" ? (
+                                          <Badge variant="outline" className="text-[10px]">
+                                            {carrierLabel(prospecto.carrier_type) || "Tipo indeterminado"}
+                                          </Badge>
+                                        ) : null}
                                       </div>
                                       <div className="flex items-start gap-2">
                                         <span className="min-w-0 flex-1 truncate text-[11px]" title={`Correo: ${emailLabel || "—"}`}>
                                           Correo: {emailLabel || "—"}
                                         </span>
+                                        {prospecto.email_lookup_status ? (
+                                          <EmailLookupStatusBadge status={prospecto.email_lookup_status} className="text-[10px]" />
+                                        ) : null}
                                       </div>
                                       <div className="flex items-start gap-2">
                                         {!websiteLabel || !websiteHref ? (
@@ -5800,6 +5838,29 @@ function ProspectosView() {
               {verificationDialog.message || "Procesando solicitud..."}
             </DialogDescription>
           </DialogHeader>
+          {verificationDialog.results?.length ? (
+            <div className="max-h-64 overflow-auto">
+              <table className="w-full text-left text-sm">
+                <thead><tr><th>Prospecto</th><th>Teléfono</th><th>Correo</th></tr></thead>
+                <tbody>
+                  {verificationDialog.results.map((row) => (
+                    <tr key={row.id} className="border-t">
+                      <td className="py-2 pr-2">{row.name}</td>
+                      <td className="py-2 pr-2">
+                        {row.phoneStatus ? <LookupStatusBadge status={row.phoneStatus} /> : "Sin resultado"}
+                        {row.phoneStatus === "verificado" ? (
+                          <div className="text-xs text-muted-foreground">{carrierLabel(row.carrierType) || "Tipo indeterminado"}</div>
+                        ) : null}
+                      </td>
+                      <td className="py-2">
+                        {row.emailStatus ? <EmailLookupStatusBadge status={row.emailStatus} /> : "Sin resultado"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           <DialogFooter className="sm:justify-center">
             <Button
               onClick={() => setVerificationDialog((prev) => ({ ...prev, open: false }))}
