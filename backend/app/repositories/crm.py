@@ -29465,18 +29465,23 @@ class CRMRepository:
         date_from_iso: str,
         date_to_iso: str,
         campana_id: UUID | None,
+        pending_campaigns: bool = False,
     ) -> dict[str, Any] | None:
+        params = {
+            "select": "estado,completado_en",
+            "organizacion_id": f"eq.{organizacion_id}",
+            "periodo_desde": f"eq.{date_from_iso}",
+            "periodo_hasta": f"eq.{date_to_iso}",
+            "campana_id": f"eq.{campana_id}" if campana_id else "is.null",
+            "limit": 1,
+        }
+        if pending_campaigns:
+            params["campana_id"] = "not.is.null"
+            params["estado"] = "in.(pendiente,procesando)"
         response = await self._request_service_role(
             "GET",
             "/rest/v1/prospeccion_campana_atribucion_jobs",
-            params={
-                "select": "estado,completado_en",
-                "organizacion_id": f"eq.{organizacion_id}",
-                "periodo_desde": f"eq.{date_from_iso}",
-                "periodo_hasta": f"eq.{date_to_iso}",
-                "campana_id": f"eq.{campana_id}" if campana_id else "is.null",
-                "limit": 1,
-            },
+            params=params,
             organizacion_id=organizacion_id,
         )
         row = self._first_row(response.json())

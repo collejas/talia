@@ -12,7 +12,7 @@ async def test_attribution_becomes_available_without_reenqueuing_pending_job():
     date_to = datetime.now(UTC)
     params = {
         "organizacion_id": uuid4(),
-        "campana_id": None,
+        "campana_id": uuid4(),
         "user_token": None,
         "date_from": date_to - timedelta(days=1),
         "date_to": date_to,
@@ -28,6 +28,31 @@ async def test_attribution_becomes_available_without_reenqueuing_pending_job():
 
     assert await _get_cached_campanas_atribucion(repo=repo, **params) == [row]
     repo.enqueue_prospeccion_campana_atribucion_job.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_general_report_waits_for_campaigns_after_parent_finishes():
+    date_to = datetime.now(UTC)
+    repo = AsyncMock()
+    repo.get_prospeccion_campana_atribucion_cache_rango.return_value = []
+    repo.get_prospeccion_campana_atribucion_job.side_effect = [
+        None,
+        {"estado": "completado", "completado_en": date_to.isoformat()},
+        {"estado": "pendiente"},
+    ]
+
+    with pytest.raises(CampaignAttributionPending):
+        await _get_cached_campanas_atribucion(
+            repo=repo,
+            user_token=None,
+            organizacion_id=uuid4(),
+            campana_id=None,
+            date_from=date_to - timedelta(days=1),
+            date_to=date_to,
+        )
+
+    assert repo.get_prospeccion_campana_atribucion_job.await_args.kwargs["pending_campaigns"]
+    repo.enqueue_prospeccion_campana_atribucion_job.assert_not_awaited()
 
 
 @pytest.mark.asyncio

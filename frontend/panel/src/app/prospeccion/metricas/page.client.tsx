@@ -168,6 +168,7 @@ function downloadBlob(filename: string, blob: Blob) {
 }
 
 type PeriodPreset = "actual" | "7" | "30" | "90" | "mes" | "personalizado"
+const DEFAULT_PERIOD = "7"
 
 function formatDateInput(date: Date) {
   const year = date.getFullYear()
@@ -192,7 +193,7 @@ function getPeriodDates(preset: Exclude<PeriodPreset, "personalizado">) {
 export default function ProspeccionMetricasPageClient() {
   const [activeTab, setActiveTab] = useState<"campanas" | "campanas_whatsapp" | "campanas_voz" | "frases">("campanas")
   const [isSummaryView, setIsSummaryView] = useState(true)
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("actual")
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(DEFAULT_PERIOD)
   const [hydrated, setHydrated] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshRequest, setRefreshRequest] = useState(0)
@@ -205,8 +206,8 @@ export default function ProspeccionMetricasPageClient() {
 
   const [templates, setTemplates] = useState<ContactoTemplate[]>([])
 
-  const [dateFrom, setDateFrom] = useState(() => getPeriodDates("actual").from)
-  const [dateTo, setDateTo] = useState(() => getPeriodDates("actual").to)
+  const [dateFrom, setDateFrom] = useState(() => getPeriodDates(DEFAULT_PERIOD).from)
+  const [dateTo, setDateTo] = useState(() => getPeriodDates(DEFAULT_PERIOD).to)
   const [canal, setCanal] = useState<"todos" | "correo" | "whatsapp" | "llamada">("todos")
   const [tableSort, setTableSort] = useState<{ key: string; dir: "asc" | "desc" }>({
     key: "envios_totales",
@@ -314,6 +315,10 @@ export default function ProspeccionMetricasPageClient() {
   const campaignMetricsPending = data?.warnings?.includes("email_attribution_pending") ?? false
   const emailResultsPending = campaignMetricsPending && (canal === "todos" || canal === "correo")
   const metricWarnings = data?.warnings?.filter((warning) => warning !== "email_attribution_pending")
+  const showEmptyEmailPeriod =
+    !loading && !error && (canal === "todos" || canal === "correo") &&
+    data?.campanas_correo?.items.length === 0 &&
+    !data.warnings?.some((warning) => warning.startsWith("email_attribution_"))
 
   const loadCampaignTimeseries = useCallback(async (signal: AbortSignal) => {
     setCampaignTimeseriesLoading(true)
@@ -1101,6 +1106,14 @@ export default function ProspeccionMetricasPageClient() {
 
         </div>
       </section>
+
+      {showEmptyEmailPeriod ? (
+        <Card>
+          <CardContent role="status" className="py-3 text-sm text-muted-foreground">
+            No hay envíos de correo en el periodo seleccionado.
+          </CardContent>
+        </Card>
+      ) : null}
 
       {isSummaryView && !loading && !emailResultsPending && data ? (
         <section className="space-y-4">

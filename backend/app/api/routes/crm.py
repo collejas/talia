@@ -602,12 +602,20 @@ async def _get_cached_campanas_atribucion(
 
         try:
             if date_from is not None and date_to is not None:
-                cache_params = dict(
-                    usuario_token=user_token,
+                job_params = dict(
                     organizacion_id=organizacion_id,
                     campana_id=campana_id,
                     date_from_iso=date_from.isoformat(),
                     date_to_iso=date_to.isoformat(),
+                )
+                # El trabajo general termina al encolar las campañas del rango.
+                if campana_id is None and await repo.get_prospeccion_campana_atribucion_job(
+                    **job_params, pending_campaigns=True,
+                ):
+                    raise CampaignAttributionPending("prospeccion_campana_atribucion_pending")
+                cache_params = dict(
+                    **job_params,
+                    usuario_token=user_token,
                     limit=200,
                     offset=0,
                 )
@@ -627,12 +635,6 @@ async def _get_cached_campanas_atribucion(
             )
             normalized_rows = [dict(row) for row in rows if isinstance(row, dict)]
             if not normalized_rows and date_from is not None and date_to is not None:
-                job_params = dict(
-                    organizacion_id=organizacion_id,
-                    date_from_iso=date_from.isoformat(),
-                    date_to_iso=date_to.isoformat(),
-                    campana_id=campana_id,
-                )
                 job = await repo.get_prospeccion_campana_atribucion_job(**job_params)
                 job_status = (job or {}).get("estado")
                 completed_at = _parse_timestamp((job or {}).get("completado_en"))
@@ -640,6 +642,10 @@ async def _get_cached_campanas_atribucion(
                     datetime.now(timezone.utc) - timedelta(seconds=CAMPANAS_ATRIBUCION_STALE_AFTER_SECONDS)
                 )
                 if job_status == "completado" and recently_finished:
+                    if campana_id is None and await repo.get_prospeccion_campana_atribucion_job(
+                        **job_params, pending_campaigns=True,
+                    ):
+                        raise CampaignAttributionPending("prospeccion_campana_atribucion_pending")
                     # El worker pudo guardar las filas entre la primera lectura y la del trabajo.
                     rows = await asyncio.wait_for(
                         repo.get_prospeccion_campana_atribucion_cache_rango(**cache_params),
