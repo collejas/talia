@@ -29458,6 +29458,30 @@ class CRMRepository:
                 f"prospeccion_campana_atribucion_cache_refresh_invalid:{data!r}"
             ) from exc
 
+    async def get_prospeccion_campana_atribucion_job(
+        self,
+        *,
+        organizacion_id: UUID,
+        date_from_iso: str,
+        date_to_iso: str,
+        campana_id: UUID | None,
+    ) -> dict[str, Any] | None:
+        response = await self._request_service_role(
+            "GET",
+            "/rest/v1/prospeccion_campana_atribucion_jobs",
+            params={
+                "select": "estado,completado_en",
+                "organizacion_id": f"eq.{organizacion_id}",
+                "periodo_desde": f"eq.{date_from_iso}",
+                "periodo_hasta": f"eq.{date_to_iso}",
+                "campana_id": f"eq.{campana_id}" if campana_id else "is.null",
+                "limit": 1,
+            },
+            organizacion_id=organizacion_id,
+        )
+        row = self._first_row(response.json())
+        return row if isinstance(row, dict) else None
+
     async def enqueue_prospeccion_campana_atribucion_job(
         self,
         *,

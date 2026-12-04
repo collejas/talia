@@ -194,7 +194,9 @@ export default function ProspeccionMetricasPageClient() {
   const [isSummaryView, setIsSummaryView] = useState(true)
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>("actual")
   const [hydrated, setHydrated] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [refreshRequest, setRefreshRequest] = useState(0)
+  const [refreshPaused, setRefreshPaused] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [data, setData] = useState<ProspeccionMetricasResponse | null>(null)
   const [campaignTimeseries, setCampaignTimeseries] = useState<ProspeccionMetricasResponse["campanas_correo"]["timeseries"]>([])
@@ -264,35 +266,56 @@ export default function ProspeccionMetricasPageClient() {
     [templateTextByKey],
   )
 
-  const loadMetrics = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await getProspeccionMetricas({
-        date_from: dateFrom || undefined,
-        date_to: dateTo || undefined,
-        canal,
-        limit: 500,
-        include_campaign_timeseries: false,
-        include_whatsapp_timeseries: false,
-        include_whatsapp_channels: canal === "todos" || canal === "whatsapp",
-        lite: false,
-      })
-      setData(response)
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "No se pudieron cargar las métricas."
-      setError(message)
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [dateFrom, dateTo, canal])
-
   useEffect(() => {
-    void loadMetrics()
-  }, [loadMetrics])
+    const controller = new AbortController()
+    let retryTimer: number | undefined
 
-  const loadCampaignTimeseries = useCallback(async () => {
+    const loadMetrics = async (attempt: number) => {
+      try {
+        const response = await getProspeccionMetricas({
+          date_from: dateFrom || undefined,
+          date_to: dateTo || undefined,
+          canal,
+          limit: 500,
+          include_campaign_timeseries: false,
+          include_whatsapp_timeseries: false,
+          include_whatsapp_channels: canal === "todos" || canal === "whatsapp",
+          lite: false,
+        }, controller.signal)
+        if (controller.signal.aborted) return
+        setData(response)
+        if (response.warnings?.includes("email_attribution_pending")) {
+          if (attempt < 12) {
+            retryTimer = window.setTimeout(() => void loadMetrics(attempt + 1), 5000)
+          } else {
+            setRefreshPaused(true)
+          }
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return
+        setError(err instanceof Error ? err.message : "No se pudieron cargar las métricas.")
+        setData(null)
+      } finally {
+        if (!controller.signal.aborted) setLoading(false)
+      }
+    }
+
+    setLoading(true)
+    setData(null)
+    setError(null)
+    setRefreshPaused(false)
+    void loadMetrics(0)
+    return () => {
+      controller.abort()
+      window.clearTimeout(retryTimer)
+    }
+  }, [dateFrom, dateTo, canal, refreshRequest])
+
+  const campaignMetricsPending = data?.warnings?.includes("email_attribution_pending") ?? false
+  const emailResultsPending = campaignMetricsPending && (canal === "todos" || canal === "correo")
+  const metricWarnings = data?.warnings?.filter((warning) => warning !== "email_attribution_pending")
+
+  const loadCampaignTimeseries = useCallback(async (signal: AbortSignal) => {
     setCampaignTimeseriesLoading(true)
     setCampaignTimeseriesError(null)
     try {
@@ -305,28 +328,35 @@ export default function ProspeccionMetricasPageClient() {
         include_whatsapp_timeseries: false,
         include_whatsapp_channels: false,
         lite: false,
-      })
+      }, signal)
+      if (signal.aborted) return
       setCampaignTimeseries(response.campanas_correo?.timeseries ?? response.campanas.timeseries ?? [])
     } catch (err) {
+      if (signal.aborted) return
       setCampaignTimeseries([])
       setCampaignTimeseriesError(err instanceof Error ? err.message : "No se pudo cargar la serie temporal.")
     } finally {
-      setCampaignTimeseriesLoading(false)
+      if (!signal.aborted) setCampaignTimeseriesLoading(false)
     }
   }, [dateFrom, dateTo])
 
   useEffect(() => {
     setCampaignTimeseries([])
     setCampaignTimeseriesError(null)
-    if (!data) return
+    setCampaignTimeseriesLoading(false)
+    if (!data || campaignMetricsPending || loading) return
+    const controller = new AbortController()
 
     // La serie diaria es secundaria: esperar a que el resumen principal
     // termine evita ejecutar dos RPC pesadas de métricas al mismo tiempo.
     const timeoutId = window.setTimeout(() => {
-      void loadCampaignTimeseries()
+      void loadCampaignTimeseries(controller.signal)
     }, 500)
-    return () => window.clearTimeout(timeoutId)
-  }, [data, loadCampaignTimeseries])
+    return () => {
+      controller.abort()
+      window.clearTimeout(timeoutId)
+    }
+  }, [data, campaignMetricsPending, loading, loadCampaignTimeseries])
 
   const campaignItems = useMemo(
     () => data?.campanas_correo?.items ?? data?.campanas.items ?? [],
@@ -1067,13 +1097,12 @@ export default function ProspeccionMetricasPageClient() {
                 />
               </div>
             ) : null}
-            {loading ? <IconLoader className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Actualizando" /> : null}
           </div>
 
         </div>
       </section>
 
-      {isSummaryView ? (
+      {isSummaryView && !loading && !emailResultsPending && data ? (
         <section className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {[
@@ -1283,12 +1312,12 @@ export default function ProspeccionMetricasPageClient() {
                 variant="outline"
                 className="h-8 px-2 text-xs"
                 onClick={exportActiveCsv}
-                disabled={Boolean(!hydrated || loading || !data)}
+                disabled={Boolean(!hydrated || loading || !data || emailResultsPending)}
               >
                 <IconDownload className="mr-1.5 h-3.5 w-3.5" />
                 Exportar CSV
               </Button>
-              <Button className="h-8 px-2 text-xs" variant="outline" onClick={() => void exportXlsx()} disabled={Boolean(!hydrated || loading || !data)}>
+              <Button className="h-8 px-2 text-xs" variant="outline" onClick={() => void exportXlsx()} disabled={Boolean(!hydrated || loading || !data || emailResultsPending)}>
                 <IconFileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
                 Exportar XLSX
               </Button>
@@ -1297,7 +1326,7 @@ export default function ProspeccionMetricasPageClient() {
         </CardHeader>
       </Card>
 
-      {topCards.length > 0 ? (
+      {data && !emailResultsPending && topCards.length > 0 ? (
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {topCards.map((card) => (
             <Card key={card.title}>
@@ -1319,15 +1348,34 @@ export default function ProspeccionMetricasPageClient() {
         </Card>
       ) : null}
 
-      {(data?.warnings?.length || campaignTimeseriesError) ? (
+      {loading || emailResultsPending ? (
+        <Card>
+          <CardContent className="flex flex-wrap items-center gap-3 py-3 text-sm">
+            {!refreshPaused && <IconLoader className="size-4 animate-spin" aria-hidden="true" />}
+            <div role="status">
+              <p className="font-medium">{emailResultsPending ? "Calculando resultados de correo" : "Cargando métricas"}</p>
+              {emailResultsPending && !refreshPaused && (
+                <p className="text-muted-foreground">Los resultados del periodo se actualizarán automáticamente.</p>
+              )}
+            </div>
+            {emailResultsPending && refreshPaused && (
+              <Button variant="outline" size="sm" onClick={() => setRefreshRequest((value) => value + 1)}>
+                Consultar de nuevo
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {(metricWarnings?.length || campaignTimeseriesError) ? (
         <Card className="border-amber-500/30 bg-amber-500/5 shadow-none">
           <CardContent className="space-y-1 py-3 text-sm text-amber-900 dark:text-amber-200">
-            {data?.warnings?.map((warning) => (
+            {metricWarnings?.map((warning) => (
               <p key={warning}>
                 {warning === "email_attribution_cache_stale" || warning === "email_attribution_cache_empty"
                   ? "La atribución de correo todavía no está conciliada para este periodo; los envíos y estados operativos siguen siendo consultables por lote."
                   : warning === "email_attribution_cache_unavailable"
-                  ? "La atribución histórica no está disponible temporalmente por latencia de base de datos."
+                  ? "No se pudieron obtener las métricas históricas de correo en este momento."
                   : warning}
               </p>
             ))}
@@ -1336,7 +1384,7 @@ export default function ProspeccionMetricasPageClient() {
         </Card>
       ) : null}
 
-      {selectedBatch ? (
+      {loading || (emailResultsPending && !selectedBatch && !selectedCampaignId) ? null : selectedBatch ? (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>

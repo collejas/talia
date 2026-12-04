@@ -495,7 +495,6 @@ CAMPANAS_ATRIBUCION_CACHE_TTL_SECONDS = 180.0
 CAMPANAS_ATRIBUCION_CACHE_MAX_ENTRIES = 256
 CAMPANAS_ATRIBUCION_QUERY_TIMEOUT_SECONDS = 8.0
 CAMPANAS_ATRIBUCION_FAILURE_COOLDOWN_SECONDS = 300.0
-CAMPANAS_ATRIBUCION_MISS_COOLDOWN_SECONDS = 5.0
 CAMPANAS_ATRIBUCION_STALE_AFTER_SECONDS = 1200.0
 _CAMPANAS_ATRIBUCION_CACHE: dict[str, tuple[float, list[dict[str, Any]]]] = {}
 _CAMPANAS_ATRIBUCION_FAILURES: dict[str, float] = {}
@@ -565,6 +564,10 @@ def _stable_campanas_atribucion_range(
     return date_from, local_end.astimezone(timezone.utc)
 
 
+class CampaignAttributionPending(CRMRepositoryError):
+    pass
+
+
 async def _get_cached_campanas_atribucion(
     *,
     repo: CRMRepository,
@@ -599,7 +602,7 @@ async def _get_cached_campanas_atribucion(
 
         try:
             if date_from is not None and date_to is not None:
-                cache_loader = repo.get_prospeccion_campana_atribucion_cache_rango(
+                cache_params = dict(
                     usuario_token=user_token,
                     organizacion_id=organizacion_id,
                     campana_id=campana_id,
@@ -608,6 +611,7 @@ async def _get_cached_campanas_atribucion(
                     limit=200,
                     offset=0,
                 )
+                cache_loader = repo.get_prospeccion_campana_atribucion_cache_rango(**cache_params)
             elif date_from is None and date_to is None:
                 cache_loader = repo.get_latest_prospeccion_campana_atribucion_cache(
                     organizacion_id=organizacion_id,
@@ -623,25 +627,40 @@ async def _get_cached_campanas_atribucion(
             )
             normalized_rows = [dict(row) for row in rows if isinstance(row, dict)]
             if not normalized_rows and date_from is not None and date_to is not None:
-                # Nunca reconstruir el histórico dentro de una petición del
-                # panel. La RPC de refresh se ejecuta exclusivamente en worker.
-                await repo.enqueue_prospeccion_campana_atribucion_job(
+                job_params = dict(
                     organizacion_id=organizacion_id,
                     date_from_iso=date_from.isoformat(),
                     date_to_iso=date_to.isoformat(),
                     campana_id=campana_id,
                 )
-                raise CRMRepositoryError("prospeccion_campana_atribucion_cache_miss")
+                job = await repo.get_prospeccion_campana_atribucion_job(**job_params)
+                job_status = (job or {}).get("estado")
+                completed_at = _parse_timestamp((job or {}).get("completado_en"))
+                recently_finished = completed_at is not None and completed_at >= (
+                    datetime.now(timezone.utc) - timedelta(seconds=CAMPANAS_ATRIBUCION_STALE_AFTER_SECONDS)
+                )
+                if job_status == "completado" and recently_finished:
+                    # El worker pudo guardar las filas entre la primera lectura y la del trabajo.
+                    rows = await asyncio.wait_for(
+                        repo.get_prospeccion_campana_atribucion_cache_rango(**cache_params),
+                        timeout=CAMPANAS_ATRIBUCION_QUERY_TIMEOUT_SECONDS,
+                    )
+                    normalized_rows = [dict(row) for row in rows if isinstance(row, dict)]
+                elif job_status == "fallido" and recently_finished:
+                    raise CRMRepositoryError("prospeccion_campana_atribucion_job_failed")
+                else:
+                    if job_status not in {"pendiente", "procesando"}:
+                        await repo.enqueue_prospeccion_campana_atribucion_job(**job_params)
+                    raise CampaignAttributionPending("prospeccion_campana_atribucion_pending")
+        except CampaignAttributionPending:
+            raise
         except Exception as exc:
             async with _CAMPANAS_ATRIBUCION_CACHE_LOCK:
-                cooldown_seconds = (
-                    CAMPANAS_ATRIBUCION_MISS_COOLDOWN_SECONDS
-                    if "prospeccion_campana_atribucion_cache_miss" in str(exc)
-                    else CAMPANAS_ATRIBUCION_FAILURE_COOLDOWN_SECONDS
-                )
                 _CAMPANAS_ATRIBUCION_FAILURES[cache_key] = (
-                    time.monotonic() + cooldown_seconds
+                    time.monotonic() + CAMPANAS_ATRIBUCION_FAILURE_COOLDOWN_SECONDS
                 )
+            if isinstance(exc, TimeoutError):
+                raise CRMRepositoryError("prospeccion_campana_atribucion_cache_timeout") from exc
             raise
 
         snapshot_updated_at = max(
@@ -42845,6 +42864,9 @@ async def prospeccion_metricas_dashboard(
                 date_from=date_from_dt,
                 date_to=date_to_dt,
             )
+        except CampaignAttributionPending:
+            metric_warnings.append("email_attribution_pending")
+            return []
         except CRMRepositoryError as exc:
             # La atribución es secundaria: jamás debe bloquear el tablero ni
             # volver a ejecutar la RPC histórica durante la navegación.
@@ -42881,10 +42903,11 @@ async def prospeccion_metricas_dashboard(
                     campaign_rows = [dict(row) for row in cached[1]]
                 else:
                     campaign_rows = await _load_campaign_rows()
-                    _PROSPECCION_METRICAS_LITE_CACHE[cache_key] = (
-                        now,
-                        [dict(row) for row in campaign_rows],
-                    )
+                    if not metric_warnings:
+                        _PROSPECCION_METRICAS_LITE_CACHE[cache_key] = (
+                            now,
+                            [dict(row) for row in campaign_rows],
+                        )
                     if len(_PROSPECCION_METRICAS_LITE_CACHE) > PROSPECCION_METRICAS_LITE_CACHE_MAX_ENTRIES:
                         oldest_key = min(
                             _PROSPECCION_METRICAS_LITE_CACHE,
@@ -42911,8 +42934,6 @@ async def prospeccion_metricas_dashboard(
             cache_updated_at = cache_updated_at.replace(tzinfo=UTC)
         if cache_updated_at < datetime.now(UTC) - timedelta(minutes=20):
             metric_warnings.append("email_attribution_cache_stale")
-    elif campaign_rows == [] and date_from_dt is not None:
-        metric_warnings.append("email_attribution_cache_empty")
 
     campana_name_map: dict[str, str] = {}
     campana_ids: set[str] = set()

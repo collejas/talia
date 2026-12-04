@@ -2560,7 +2560,7 @@ export async function getProspeccionMetricas(params: {
   include_whatsapp_timeseries?: boolean
   include_whatsapp_channels?: boolean
   lite?: boolean
-} = {}) {
+} = {}, signal?: AbortSignal) {
   const url = buildClientUrl("/api/prospeccion/metricas")
   if (params.date_from) url.searchParams.set("date_from", params.date_from)
   if (params.date_to) url.searchParams.set("date_to", params.date_to)
@@ -2574,7 +2574,7 @@ export async function getProspeccionMetricas(params: {
   if (params.include_whatsapp_timeseries === false) url.searchParams.set("include_whatsapp_timeseries", "false")
   if (params.include_whatsapp_channels === false) url.searchParams.set("include_whatsapp_channels", "false")
   if (params.lite) url.searchParams.set("lite", "true")
-  return requestJson<ProspeccionMetricasResponse>(url.toString())
+  return requestJson<ProspeccionMetricasResponse>(url.toString(), { signal })
 }
 
 export async function downloadProspeccionMetricasXlsx(params: {

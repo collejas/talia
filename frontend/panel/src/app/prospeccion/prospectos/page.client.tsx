@@ -3144,9 +3144,10 @@ function ProspectosView() {
       const results = fullValidationIds.map((id) => {
         const prospect = prospectById.get(id)
         const phone = phoneById.get(id)
+        const fullName = [prospect?.nombre?.trim(), prospect?.primer_apellido?.trim()].filter(Boolean).join(" ")
         return {
           id,
-          name: prospect?.display_name || prospect?.nombre_comercial || prospect?.titulo || id,
+          name: fullName || prospect?.display_name || prospect?.nombre_comercial || prospect?.titulo || id,
           phoneStatus: phone?.lookup_status,
           carrierType: phone?.carrier_type,
           emailStatus: emailById.get(id)?.email_lookup_status,
