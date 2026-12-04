@@ -2401,3 +2401,14 @@ async def test_sync_envio_status_from_whatsapp_updates_repo(monkeypatch) -> None
     assert payload["detalle"]["previous"] == "value"
     assert dummy_repo.log_entries and dummy_repo.log_entries[0]["estado"] == "fallido"
     assert dummy_repo.synced_batch == UUID(batch_id)
+
+
+def test_digitalenfa_profile_is_scoped_to_tenant_and_published_version() -> None:
+    org = UUID("d886f51e-de02-439b-a402-14db81217a0a")
+    prompt_id = "pmpt_6aa201dc4a5c8195896df37b8c75ef86090b0e627701334a"
+    profile = service._load_whatsapp_profile(org, prompt_id, "8")
+    assert profile and "Digitalenfa" in profile["instructions"]
+    assert "{{conversacion_id}}" in profile["instructions"]
+    assert any(tool["type"] == "file_search" for tool in profile["tools"])
+    assert service._load_whatsapp_profile(UUID(int=1), prompt_id, "8") is None
+    assert service._load_whatsapp_profile(org, prompt_id, "7") is None

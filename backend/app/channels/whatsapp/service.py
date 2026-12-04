@@ -10,6 +10,7 @@ import time
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 from uuid import UUID, uuid4
@@ -4295,14 +4296,16 @@ async def _generate_assistant_reply(
         assistant_spec_started = time.perf_counter()
         assistant_spec = await resolve_assistant_spec(client, assistant.assistant_id)
         debug_timings["assistant_spec_ms"] = round((time.perf_counter() - assistant_spec_started) * 1000, 2)
+    profile = _load_whatsapp_profile(organizacion_id, assistant.prompt_id, assistant.prompt_version)
+    available_tools = profile["tools"] if profile else (assistant_spec.tools if assistant_spec else [])
     filtered_assistant_tools = (
         filter_assistant_tools(
-            assistant_spec.tools,
+            available_tools,
             catalog_inmobiliario_enabled=catalog_inmobiliario_enabled,
             catalog_no_inmobiliario_enabled=catalog_no_inmobiliario_enabled,
             agenda_enabled=agenda_enabled,
         )
-        if assistant_spec
+        if available_tools
         else []
     )
     context_payload: dict[str, Any] | None = None
@@ -4770,6 +4773,11 @@ async def _generate_assistant_reply(
     prompt_variables: dict[str, Any] = {"conversacion_id": conversation_id}
 
     def _build_request_template(*, include_tools: bool = True) -> dict[str, Any]:
+        if profile:
+            payload = dict(profile)
+            payload["instructions"] = profile["instructions"].replace("{{conversacion_id}}", conversation_id)
+            payload["tools"] = filtered_assistant_tools if include_tools else []
+            return payload
         if assistant.is_prompt:
             return {
                 "prompt": build_prompt_payload(assistant, prompt_variables),
@@ -6185,6 +6193,21 @@ def _map_status_to_envio_estado(status: str | None) -> str | None:
     if event == "en_cola":
         return "enviado"
     return event
+
+
+@lru_cache(maxsize=256)
+def _load_whatsapp_profile(
+    organization_id: UUID | None, prompt_id: str | None, version: str | None
+) -> dict[str, Any] | None:
+    if not organization_id or not re.fullmatch(r"pmpt_[A-Za-z0-9]+", prompt_id or ""):
+        return None
+    if not re.fullmatch(r"[0-9]+", version or ""):
+        return None
+    profiles = Path(__file__).resolve().parents[2] / "assistants" / "whatsapp_profiles"
+    path = profiles / str(UUID(str(organization_id))) / f"{prompt_id}.{version}.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    return None
 
 
 def _build_assistant_from_runtime(
