@@ -40731,7 +40731,7 @@ async def listar_envios_prospeccion_contacto_legacy(
 ) -> dict[str, Any]:
     """Lista envíos por lote o prospecto."""
 
-    order = "creado_en.asc" if params.order == "antiguo" else "creado_en.desc"
+    order = "creado_en.asc,id.asc" if params.order == "antiguo" else "creado_en.desc,id.desc"
     try:
         rows, total = await repo.list_contact_envios(
             usuario_token=user_token,

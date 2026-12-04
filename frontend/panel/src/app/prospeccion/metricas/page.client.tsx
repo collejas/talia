@@ -39,6 +39,9 @@ import {
   type ProspeccionCampanaAtribucionItem,
 } from "@/lib/prospeccion/prospectos-client"
 
+const RECIPIENTS_PAGE_SIZE = 100
+const RECIPIENTS_MAX_OFFSET = 10_000
+
 const moneyPrecise = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 4, maximumFractionDigits: 4 })
 const number = new Intl.NumberFormat("es-MX")
 const shortDate = new Intl.DateTimeFormat("es-MX", { month: "short", day: "2-digit" })
@@ -87,15 +90,9 @@ function getRecipientLabel(envio: ContactoEnvio, index: number) {
   return `Destinatario ${index + 1}`
 }
 
-function getRecipientPhone(envio: ContactoEnvio) {
-  const detail = envio.detalle && typeof envio.detalle === "object" ? envio.detalle : null
-  const phone = detail && typeof detail.phone === "string" ? detail.phone.trim() : ""
-  if (!phone) return "—"
-  const digits = phone.replace(/\D/g, "")
-  if (digits.length < 5) return "••••"
-  const suffix = digits.slice(-4)
-  const prefix = phone.trim().startsWith("+") ? "+" : ""
-  return `${prefix}••••${suffix}`
+function getRecipientContact(envio: ContactoEnvio, field: "phone" | "email") {
+  const value = envio.detalle?.[field]
+  return typeof value === "string" && value.trim() ? value.trim() : "—"
 }
 
 function getEnvioFailureReason(envio: ContactoEnvio) {
@@ -222,6 +219,10 @@ export default function ProspeccionMetricasPageClient() {
   const [selectedBatchSummary, setSelectedBatchSummary] = useState<ContactoBatchResumen | null>(null)
   const [batchEnvios, setBatchEnvios] = useState<ContactoEnvio[]>([])
   const [batchEnviosLoading, setBatchEnviosLoading] = useState(false)
+  const [batchEnviosTotal, setBatchEnviosTotal] = useState(0)
+  const [batchEnviosOffset, setBatchEnviosOffset] = useState(0)
+  const [batchEnviosError, setBatchEnviosError] = useState<string | null>(null)
+  const selectedBatchId = selectedBatch?.id
   useEffect(() => {
     setHydrated(true)
   }, [])
@@ -993,24 +994,58 @@ export default function ProspeccionMetricasPageClient() {
     }
   }, [])
 
-  const openBatchDetails = useCallback(async (batch: ContactoBatch) => {
+  const openBatchDetails = (batch: ContactoBatch) => {
     setSelectedBatch(batch)
     setSelectedBatchSummary(null)
     setBatchEnvios([])
+    setBatchEnviosOffset(0)
+    setBatchEnviosTotal(0)
+    setBatchEnviosError(null)
     setBatchEnviosLoading(true)
-    try {
-      const [summary, envios] = await Promise.all([
-        getContactoBatchResumen(batch.id),
-        listContactoEnvios({ batch_id: batch.id, limit: 500, include_total: false, order: "antiguo" }),
-      ])
-      setSelectedBatchSummary(summary)
-      setBatchEnvios(Array.isArray(envios.items) ? envios.items : [])
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudieron cargar los destinatarios del envío.")
-    } finally {
-      setBatchEnviosLoading(false)
+  }
+
+  useEffect(() => {
+    if (!selectedBatchId) return
+    let cancelled = false
+    void getContactoBatchResumen(selectedBatchId)
+      .then((summary) => {
+        if (!cancelled) setSelectedBatchSummary(summary)
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedBatchSummary(null)
+      })
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [selectedBatchId])
+
+  useEffect(() => {
+    if (!selectedBatchId) return
+    const controller = new AbortController()
+    setBatchEnviosLoading(true)
+    setBatchEnviosError(null)
+    void listContactoEnvios({
+      batch_id: selectedBatchId,
+      limit: RECIPIENTS_PAGE_SIZE,
+      offset: batchEnviosOffset,
+      include_sesiones_utm: false,
+      order: "antiguo",
+    }, controller.signal)
+      .then(({ items, total }) => {
+        if (controller.signal.aborted) return
+        setBatchEnvios(items)
+        setBatchEnviosTotal(total)
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setBatchEnviosError(err instanceof Error ? err.message : "No se pudieron cargar los destinatarios del envío.")
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBatchEnviosLoading(false)
+      })
+    return () => controller.abort()
+  }, [selectedBatchId, batchEnviosOffset])
 
   const closeCampaignDetails = useCallback(() => {
     setSelectedCampaignId(null)
@@ -1438,13 +1473,16 @@ export default function ProspeccionMetricasPageClient() {
             <CardContent>
               {batchEnviosLoading ? (
                 <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><IconLoader className="h-4 w-4 animate-spin" /> Cargando destinatarios...</div>
+              ) : batchEnviosError ? (
+                <p role="alert" className="py-6 text-center text-sm text-destructive">{batchEnviosError}</p>
               ) : batchEnvios.length ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-sm">
+                  <table className="w-full min-w-[850px] text-sm">
                     <thead>
                       <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
                         <th className="px-2 py-2">Persona</th>
-                        <th className="px-2 py-2">Número</th>
+                        <th scope="col" className="px-2 py-2">Teléfono</th>
+                        <th scope="col" className="px-2 py-2">Correo</th>
                         <th className="px-2 py-2">Canal</th>
                         <th className="px-2 py-2">Estado</th>
                         <th className="px-2 py-2">Procesado</th>
@@ -1456,8 +1494,9 @@ export default function ProspeccionMetricasPageClient() {
                         const detailText = getEnvioFailureReason(envio)
                         return (
                           <tr key={envio.id} className="border-b last:border-0">
-                            <td className="px-2 py-2 font-medium">{getRecipientLabel(envio, index)}</td>
-                            <td className="px-2 py-2 font-mono text-xs text-muted-foreground">{getRecipientPhone(envio)}</td>
+                            <td className="px-2 py-2 font-medium">{getRecipientLabel(envio, batchEnviosOffset + index)}</td>
+                            <td className="whitespace-nowrap px-2 py-2 font-mono text-xs">{getRecipientContact(envio, "phone")}</td>
+                            <td className="px-2 py-2">{getRecipientContact(envio, "email")}</td>
                             <td className="px-2 py-2">{envio.canal === "llamada" ? "Voz" : envio.canal === "whatsapp" ? "WhatsApp" : "Correo"}</td>
                             <td className="px-2 py-2">{formatContactStatus(envio.estado)}</td>
                             <td className="px-2 py-2 text-muted-foreground">{envio.procesado_en ? new Date(envio.procesado_en).toLocaleString("es-MX") : "Pendiente"}</td>
@@ -1470,6 +1509,21 @@ export default function ProspeccionMetricasPageClient() {
                 </div>
               ) : (
                 <p className="py-6 text-center text-sm text-muted-foreground">Este envío todavía no tiene destinatarios registrados.</p>
+              )}
+              {(batchEnviosOffset > 0 || batchEnviosTotal > RECIPIENTS_PAGE_SIZE) && (
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-4">
+                  {!batchEnviosLoading && !batchEnviosError && batchEnvios.length > 0 && (
+                    <span className="mr-2 text-sm text-muted-foreground">
+                      {batchEnviosOffset + 1}–{batchEnviosOffset + batchEnvios.length} de {batchEnviosTotal}
+                    </span>
+                  )}
+                  <Button variant="outline" size="sm" disabled={batchEnviosLoading || batchEnviosOffset === 0} onClick={() => setBatchEnviosOffset(batchEnviosOffset - RECIPIENTS_PAGE_SIZE)}>
+                    Anterior
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={batchEnviosLoading || batchEnviosOffset >= RECIPIENTS_MAX_OFFSET || batchEnviosOffset + RECIPIENTS_PAGE_SIZE >= batchEnviosTotal} onClick={() => setBatchEnviosOffset(batchEnviosOffset + RECIPIENTS_PAGE_SIZE)}>
+                    Siguiente
+                  </Button>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -1491,7 +1545,7 @@ export default function ProspeccionMetricasPageClient() {
                     const total = batch.total_envios ?? batch.total_prospectos ?? 0
                     const completed = Object.entries(batch.totales || {}).filter(([status]) => ["entregado", "completado", "respondido", "enviado"].includes(status)).reduce((sum, [, value]) => sum + Number(value || 0), 0)
                     return (
-                      <button key={batch.id} type="button" onClick={() => void openBatchDetails(batch)} className="grid w-full gap-3 px-5 py-4 text-left transition hover:bg-muted/50 md:grid-cols-[1.25fr_1.15fr_1.1fr_0.7fr_0.7fr_auto] md:items-center">
+                      <button key={batch.id} type="button" onClick={() => openBatchDetails(batch)} className="grid w-full gap-3 px-5 py-4 text-left transition hover:bg-muted/50 md:grid-cols-[1.25fr_1.15fr_1.1fr_0.7fr_0.7fr_auto] md:items-center">
                         <span><span className="block font-medium">{batch.titulo || "Envío sin título"}</span><span className="text-xs text-muted-foreground">{batch.creado_en ? new Date(batch.creado_en).toLocaleString("es-MX") : "Fecha no disponible"}</span></span>
                         <span><span className="block text-xs text-muted-foreground">Contenido</span><span className="truncate text-sm text-muted-foreground">{getBatchContentLabel(batch)}</span></span>
                         <span><span className="block text-xs text-muted-foreground">Lista</span><span className="truncate text-sm text-muted-foreground">{batch.lista_id ? contactListsById[batch.lista_id]?.nombre || "Lista para contactar" : "Reglas directas"}</span></span>

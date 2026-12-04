@@ -1832,7 +1832,7 @@ export async function listContactoEnvios(params: {
   order?: "reciente" | "antiguo"
   include_total?: boolean
   include_sesiones_utm?: boolean
-} = {}): Promise<{ ok: boolean; items: ContactoEnvio[]; total: number; limit: number; offset: number }> {
+} = {}, signal?: AbortSignal): Promise<{ ok: boolean; items: ContactoEnvio[]; total: number; limit: number; offset: number }> {
   const url = buildClientUrl("/api/prospeccion/contacto/envios")
   if (typeof params.limit === "number") url.searchParams.set("limit", String(params.limit))
   if (typeof params.offset === "number") url.searchParams.set("offset", String(params.offset))
@@ -1843,7 +1843,7 @@ export async function listContactoEnvios(params: {
   if (params.order) url.searchParams.set("order", params.order)
   if (params.include_total === false) url.searchParams.set("include_total", "false")
   if (params.include_sesiones_utm === false) url.searchParams.set("include_sesiones_utm", "false")
-  return requestJson(url.toString())
+  return requestJson(url.toString(), { signal })
 }
 
 export async function listContactoEnviosPorProspecto(
