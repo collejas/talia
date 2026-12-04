@@ -82,7 +82,7 @@ from app.data.geo.locations import (
     list_states,
     list_municipalities_for_state,
 )
-from app.repositories.crm import CRMRepository, CRMRepositoryError
+from app.repositories.crm import CRMRepository, CRMRepositoryError, _row_matches_geo_filters
 from app.repositories.platform_admin import PlatformRepository, PlatformRepositoryError
 from app.services import (
     DenueClient,
@@ -46161,7 +46161,20 @@ async def contactar_prospectos_legacy(
         if not prospectos:
             raise HTTPException(status_code=404, detail="prospectos_not_found")
         total_prospectos = len(prospectos)
-        selector_filtros = selector_filtros or {"prospecto_ids": [str(value) for value in payload.prospecto_ids]}
+        if payload.filtros and (payload.filtros.geo_estado or payload.filtros.geo_municipio):
+            if len(prospectos) != len(payload.prospecto_ids) or any(
+                not _row_matches_geo_filters(
+                    row,
+                    geo_estado=payload.filtros.geo_estado,
+                    geo_municipio=payload.filtros.geo_municipio,
+                )
+                for row in prospectos
+            ):
+                raise HTTPException(status_code=409, detail="prospectos_fuera_de_seleccion_geografica")
+        selector_filtros = {
+            **(selector_filtros or {}),
+            "prospecto_ids": [str(value) for value in payload.prospecto_ids],
+        }
     else:
         if not filtros_fuente:
             raise HTTPException(status_code=400, detail="prospecto_selector_required")

@@ -120,6 +120,15 @@ function getEnvioFailureReason(envio: ContactoEnvio) {
 function getBatchContentLabel(batch: ContactoBatch) {
   const metadata = batch.metadata && typeof batch.metadata === "object" ? batch.metadata : {}
   const programacion = batch.programacion && typeof batch.programacion === "object" ? batch.programacion : {}
+  const channelConfig = metadata.canales_config
+  if (channelConfig && typeof channelConfig === "object") {
+    const labels = Object.values(channelConfig).flatMap((config) => {
+      if (!config || typeof config !== "object") return []
+      const label = config.template_label
+      return typeof label === "string" && label.trim() ? [label.trim()] : []
+    })
+    if (labels.length) return [...new Set(labels)].join(" · ")
+  }
   const candidate = [
     metadata.template_nombre,
     metadata.template_name,

@@ -1004,6 +1004,7 @@ function ProspectosView() {
   const [limitInput, setLimitInput] = useState(String(PROSPECTOS_DEFAULT_LIMIT))
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [loadedFilters, setLoadedFilters] = useState<Filters | null>(null)
   const [exportAction, setExportAction] = useState<"pdf" | "xlsx" | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -1167,6 +1168,7 @@ function ProspectosView() {
     () => new Map(geoMunicipioOptions.map((option) => [option.value, option.label])),
     [geoMunicipioOptions]
   )
+  const selectionReady = !loading && !error && loadedFilters === filters
   const selectedIds = useMemo(() => Array.from(selected.values()), [selected])
   const selectedCount = selectedIds.length
   const selectedGroupValues = useMemo(() => Array.from(selectedGroups.values()), [selectedGroups])
@@ -1970,6 +1972,7 @@ function ProspectosView() {
         }
         const rows = response.items ?? []
         setItems(rows)
+        setLoadedFilters(filters)
         const nextTotal =
           typeof response.total === "number" ? response.total : nextOffset + rows.length
         setTotal(nextTotal)
@@ -2724,6 +2727,7 @@ function ProspectosView() {
     setLimitInput(String(limit))
   }, [limit])
   const handleToggleRow = (id: string, checked: boolean) => {
+    if (!selectionReady) return
     setSelected((prev) => {
       const next = new Set(prev)
       if (checked) {
@@ -2736,6 +2740,7 @@ function ProspectosView() {
   }
 
   const handleToggleAll = (checked: boolean) => {
+    if (!selectionReady) return
     setSelected((prev) => {
       const next = new Set(prev)
       if (checked) {
@@ -3379,6 +3384,10 @@ function ProspectosView() {
 
   const handlePlannerContinue = useCallback(async () => {
     setPlannerError(null)
+    if (!selectionReady) {
+      setPlannerError("Espera a que se carguen los prospectos del filtro actual.")
+      return
+    }
     if (!selectedCount) {
       setPlannerError("Selecciona al menos un prospecto.")
       return
@@ -3475,6 +3484,9 @@ function ProspectosView() {
       const response = await contactarProspectos({
         prospecto_ids: selectedIds,
         campana_id: plannerCampaignId,
+        ...(filters.geoEstado || filters.geoMunicipio
+          ? { filtros: { geo_estado: filters.geoEstado || undefined, geo_municipio: filters.geoMunicipio || undefined } }
+          : {}),
         canales: [canalPayload],
         separacion_segundos: separacion,
         ...(plannerBatchSize.trim()
@@ -3507,7 +3519,9 @@ function ProspectosView() {
       refreshProspectosSummaries()
     } catch (err) {
       const message = err instanceof Error ? err.message : "No se pudo ejecutar el lote."
-      setPlannerError(message)
+      setPlannerError(message.includes("prospectos_fuera_de_seleccion_geografica")
+        ? "La selección incluye prospectos fuera del estado o municipio indicado. Vuelve a seleccionar los destinatarios."
+        : message)
     } finally {
       setPlannerExecuting(false)
       plannerIdempotencyKeyRef.current = null
@@ -3532,6 +3546,9 @@ function ProspectosView() {
     plannerBatchIntervalMinutes,
     selectedCount,
     selectedIds,
+    selectionReady,
+    filters.geoEstado,
+    filters.geoMunicipio,
     plannerEmailCapacityBlocked,
   ])
 
@@ -4503,7 +4520,7 @@ function ProspectosView() {
             </Button>
             <Button
               onClick={() => void handlePlannerContinue()}
-              disabled={plannerExecuting || plannerCampaignsLoading || !selectedCount || plannerEmailCapacityBlocked}
+              disabled={plannerExecuting || plannerCampaignsLoading || !selectionReady || !selectedCount || plannerEmailCapacityBlocked}
             >
               <>
                 {plannerExecuting ? <IconLoader className="mr-2 size-4 animate-spin" /> : <IconTargetArrow className="mr-2 size-4" />}
@@ -4627,7 +4644,7 @@ function ProspectosView() {
                 />
                 Scraper seleccionados
               </Button>
-            <Button size="sm" onClick={handlePlannerOpen}>
+            <Button size="sm" disabled={!selectionReady} onClick={handlePlannerOpen}>
               <IconSparkles className="mr-1.5 size-4" />
               Preparar envíos
               {selectedCount ? (
@@ -4780,7 +4797,7 @@ function ProspectosView() {
                       aria-label="Seleccionar todos los prospectos"
                       checked={allSelected ? true : someCurrentSelected ? "indeterminate" : false}
                       onCheckedChange={(value) => handleToggleAll(value === true)}
-                      disabled={!items.length}
+                      disabled={!selectionReady || !items.length}
                     />
                   </TableHead>
                   {visibleColumns.map((columnId) => {
@@ -4853,7 +4870,7 @@ function ProspectosView() {
                               if (!prospecto.id) return
                               handleToggleRow(prospecto.id, value === true)
                             }}
-                            disabled={!prospecto.id}
+                            disabled={!selectionReady || !prospecto.id}
                           />
                           </TableCell>
                           {visibleColumns.map((columnId) => {
