@@ -22,6 +22,7 @@ type SectionConfig = {
   fields: Array<{
     label: string
     path: string
+    legacyPath?: string
     type?: "text" | "number" | "list" | "select" | "switch"
     placeholder?: string
     defaultValue?: string
@@ -224,7 +225,7 @@ const SECTIONS: SectionConfig[] = [
         fieldPaths: [
           "whatsapp.prompt_id",
           "whatsapp.prompt_version",
-          "whatsapp.welcome_document_prompt_version",
+          "whatsapp.welcome_document_enabled",
           "whatsapp.location_href",
           "whatsapp.assistant_id",
           "whatsapp.inactivity_minutes",
@@ -309,7 +310,12 @@ const SECTIONS: SectionConfig[] = [
     fields: [
       { label: "Prompt ID", path: "whatsapp.prompt_id" },
       { label: "Versión del prompt", path: "whatsapp.prompt_version" },
-      { label: "Versión del PDF de presentación", path: "whatsapp.welcome_document_prompt_version" },
+      {
+        label: "Envío automático del PDF de presentación",
+        path: "whatsapp.welcome_document_enabled",
+        legacyPath: "whatsapp.welcome_document_prompt_version",
+        control: "checkbox",
+      },
       { label: "Link de ubicación", path: "whatsapp.location_href" },
       { label: "Assistant ID", path: "whatsapp.assistant_id" },
       { label: "Minutos de inactividad", path: "whatsapp.inactivity_minutes", type: "number" },

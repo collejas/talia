@@ -1124,7 +1124,7 @@ export type WhatsAppInitialValues = {
   whatsapp_send_seller_data_to_customer?: boolean
   whatsapp_prompt_id?: string
   whatsapp_prompt_version?: string
-  whatsapp_welcome_document_prompt_version?: string
+  whatsapp_welcome_document_enabled?: boolean
   whatsapp_simple_greeting?: string
   whatsapp_location_href?: string
   whatsapp_assistant_id?: string
@@ -1182,7 +1182,7 @@ function buildWhatsAppSettingsKey(initialValues: WhatsAppInitialValues): string 
     whatsapp_send_seller_data_to_customer: initialValues.whatsapp_send_seller_data_to_customer ?? false,
     whatsapp_prompt_id: initialValues.whatsapp_prompt_id ?? "",
     whatsapp_prompt_version: initialValues.whatsapp_prompt_version ?? "",
-    whatsapp_welcome_document_prompt_version: initialValues.whatsapp_welcome_document_prompt_version ?? "",
+    whatsapp_welcome_document_enabled: initialValues.whatsapp_welcome_document_enabled ?? false,
     whatsapp_simple_greeting: initialValues.whatsapp_simple_greeting ?? "",
     whatsapp_location_href: initialValues.whatsapp_location_href ?? "",
     whatsapp_assistant_id: initialValues.whatsapp_assistant_id ?? "",
@@ -2410,18 +2410,22 @@ function TenantWhatsAppSettingsForm({
                 defaultValue={initialValues.whatsapp_prompt_version ?? ""}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="whatsapp_welcome_document_prompt_version">
-                whatsapp.presentacion_document_prompt_version
-              </Label>
-              <Input
-                id="whatsapp_welcome_document_prompt_version"
-                name="whatsapp_welcome_document_prompt_version"
-                defaultValue={initialValues.whatsapp_welcome_document_prompt_version ?? ""}
+            <div className="flex items-start gap-3 md:col-span-2">
+              <input
+                id="whatsapp_welcome_document_enabled"
+                name="whatsapp_welcome_document_enabled"
+                type="checkbox"
+                className="mt-1 size-4"
+                defaultChecked={Boolean(initialValues.whatsapp_welcome_document_enabled)}
               />
-              <p className="text-xs text-muted-foreground">
-                Si coincide con whatsapp.prompt_version, el backend activa el envío automático del PDF de presentación.
-              </p>
+              <div className="space-y-1">
+                <Label htmlFor="whatsapp_welcome_document_enabled">
+                  Enviar automáticamente el PDF de presentación
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Se envía una sola vez al iniciar una conversación nueva, si el tenant tiene un PDF de presentación activo para WhatsApp.
+                </p>
+              </div>
             </div>
             <div className="space-y-2 md:col-span-2">
               <Label htmlFor="whatsapp_simple_greeting">Saludo rápido de WhatsApp</Label>

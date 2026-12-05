@@ -361,7 +361,8 @@ export default async function SettingsVariablesPage({
     ) ?? false,
     whatsapp_prompt_id: getNestedString(whatsappConfig, "prompt_id"),
     whatsapp_prompt_version: getNestedString(whatsappConfig, "prompt_version"),
-    whatsapp_welcome_document_prompt_version: getNestedString(whatsappConfig, "welcome_document_prompt_version"),
+    whatsapp_welcome_document_enabled: getNestedBoolean(whatsappConfig, "welcome_document_enabled")
+      ?? Boolean(getNestedString(whatsappConfig, "welcome_document_prompt_version")),
     whatsapp_simple_greeting: getNestedString(whatsappConfig, "simple_greeting"),
     whatsapp_location_href: getNestedString(whatsappConfig, "location_href"),
     whatsapp_assistant_id: getNestedString(whatsappConfig, "assistant_id"),

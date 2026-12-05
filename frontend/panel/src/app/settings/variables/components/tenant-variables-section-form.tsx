@@ -13,6 +13,7 @@ import { formatApiError } from "@/app/settings/variables/utils/format-error"
 type FieldSpec = {
   label: string
   path: string
+  legacyPath?: string
   type?: "text" | "number" | "list" | "select" | "switch"
   placeholder?: string
   defaultValue?: string
@@ -96,6 +97,7 @@ export function TenantSectionForm({ section, config }: SectionFormProps) {
     const values: Record<string, FieldValue> = {}
     section.fields.forEach((field) => {
       const raw = getNestedValue(config, field.path)
+        ?? (field.legacyPath ? getNestedValue(config, field.legacyPath) : undefined)
       if (field.control === "checkbox") {
         values[field.path] = Boolean(raw)
       } else if (field.control === "switch") {

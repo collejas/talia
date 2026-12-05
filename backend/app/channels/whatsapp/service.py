@@ -1132,12 +1132,13 @@ def _should_auto_send_welcome_document(
     whatsapp_settings: tenant_runtime.WhatsappRuntimeSettings,
     conversation_meta: Mapping[str, Any] | None,
 ) -> bool:
-    welcome_prompt_version = str(
-        whatsapp_settings.welcome_document_prompt_version or ""
-    ).strip()
-    if not welcome_prompt_version:
-        return False
-    if str(whatsapp_settings.prompt_version or "").strip() != welcome_prompt_version:
+    welcome_document_enabled = getattr(whatsapp_settings, "welcome_document_enabled", None)
+    if welcome_document_enabled is None:
+        # Compatibilidad con settings legacy y objetos de runtime previos al toggle.
+        welcome_document_enabled = bool(
+            str(getattr(whatsapp_settings, "welcome_document_prompt_version", "") or "").strip()
+        )
+    if not welcome_document_enabled:
         return False
     inbox_context = _conversation_inbox_context(conversation_meta)
     if bool(inbox_context.get("welcome_document_sent")):

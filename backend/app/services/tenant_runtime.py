@@ -1290,6 +1290,7 @@ class WhatsappRuntimeSettings:
     assistant_id: str | None
     prompt_id: str | None
     prompt_version: str | None
+    welcome_document_enabled: bool
     welcome_document_prompt_version: str | None
     simple_greeting: str | None
     location_href: str | None
@@ -1344,6 +1345,7 @@ class WhatsappRuntimeSettings:
             assistant_id=settings.whatsapp_assistant_id,
             prompt_id=settings.whatsapp_prompt_id,
             prompt_version=settings.whatsapp_prompt_version or settings.openai_prompt_version,
+            welcome_document_enabled=bool(settings.whatsapp_welcome_document_prompt_version),
             welcome_document_prompt_version=settings.whatsapp_welcome_document_prompt_version,
             simple_greeting=None,
             location_href=settings.whatsapp_location_href,
@@ -1434,13 +1436,25 @@ async def get_whatsapp_runtime_settings(
     if prompt_version is not None:
         settings_payload.prompt_version = prompt_version
 
-    welcome_prompt_version = _coerce_str_or_none(whatsapp_cfg.get("welcome_document_prompt_version"))
+    tenant_welcome_prompt_version = _coerce_str_or_none(
+        whatsapp_cfg.get("welcome_document_prompt_version")
+    )
+    welcome_prompt_version = tenant_welcome_prompt_version
     if welcome_prompt_version is None:
         welcome_prompt_version = _coerce_str_or_none(
             settings.whatsapp_welcome_document_prompt_version
         )
     if welcome_prompt_version is not None:
         settings_payload.welcome_document_prompt_version = welcome_prompt_version
+    welcome_document_enabled = whatsapp_cfg.get("welcome_document_enabled")
+    if isinstance(welcome_document_enabled, bool):
+        settings_payload.welcome_document_enabled = welcome_document_enabled
+    elif tenant_welcome_prompt_version is not None:
+        # Compatibilidad temporal: un valor legacy configurado significaba habilitado.
+        settings_payload.welcome_document_enabled = True
+    else:
+        # El envío es opt-in por tenant; una variable global no debe activarlo para todos.
+        settings_payload.welcome_document_enabled = False
 
     simple_greeting = _coerce_str_or_none(whatsapp_cfg.get("simple_greeting"))
     if simple_greeting is not None:

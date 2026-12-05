@@ -988,7 +988,7 @@ export async function updateWhatsAppSettingsAction(_: CrudActionState, formData:
     const providerRaw = getText(formData, "whatsapp_provider")
     const promptId = getText(formData, "whatsapp_prompt_id")
     const promptVersion = getText(formData, "whatsapp_prompt_version")
-    const welcomeDocumentPromptVersion = getText(formData, "whatsapp_welcome_document_prompt_version")
+    const welcomeDocumentEnabled = formData.has("whatsapp_welcome_document_enabled")
     const simpleGreeting = getText(formData, "whatsapp_simple_greeting")
     if (simpleGreeting.length > 500) throw new Error("El saludo rápido no puede exceder 500 caracteres.")
     const locationHref = getText(formData, "whatsapp_location_href")
@@ -1031,7 +1031,7 @@ export async function updateWhatsAppSettingsAction(_: CrudActionState, formData:
     }
     if (promptId) whatsappPatch.prompt_id = promptId
     if (promptVersion) whatsappPatch.prompt_version = promptVersion
-    if (welcomeDocumentPromptVersion) whatsappPatch.welcome_document_prompt_version = welcomeDocumentPromptVersion
+    whatsappPatch.welcome_document_enabled = welcomeDocumentEnabled
     whatsappPatch.simple_greeting = simpleGreeting
     if (locationHref) whatsappPatch.location_href = locationHref
     if (assistantId) whatsappPatch.assistant_id = assistantId
