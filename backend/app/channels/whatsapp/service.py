@@ -25,7 +25,6 @@ from xml.etree import ElementTree as ET
 from app.assistants.manager import AssistantConfig
 from app.assistants.runtime import (
     _extract_function_tool_name,
-    build_prompt_payload,
     filter_assistant_tools,
     resolve_assistant_spec,
 )
@@ -2673,11 +2672,6 @@ def _resolve_declared_full_name(text: Any) -> str | None:
     return None
 
 
-def _is_unknown_prompt_variable_error(exc: Exception) -> bool:
-    text = str(exc or "").lower()
-    return "prompt_variable_unknown" in text or "unknown prompt variables" in text
-
-
 def _is_previous_response_not_found_error(exc: Exception) -> bool:
     text = str(exc or "").lower()
     return "previous_response_not_found" in text or "previous response with id" in text
@@ -4297,16 +4291,17 @@ async def _generate_assistant_reply(
         assistant_spec = await resolve_assistant_spec(client, assistant.assistant_id)
         debug_timings["assistant_spec_ms"] = round((time.perf_counter() - assistant_spec_started) * 1000, 2)
     profile = _load_whatsapp_profile(organizacion_id, assistant.prompt_id, assistant.prompt_version)
-    if prospeccion_mode and assistant.is_prompt and profile is None:
+    if assistant.is_prompt and profile is None:
         logger.error(
-            "whatsapp.prospeccion_local_profile_missing",
+            "whatsapp.local_profile_missing",
             extra={
                 "organizacion_id": str(organizacion_id) if organizacion_id else None,
                 "prompt_id": assistant.prompt_id,
                 "prompt_version": assistant.prompt_version,
+                "prospeccion_mode": prospeccion_mode,
             },
         )
-        raise RuntimeError("whatsapp_prospeccion_local_profile_not_configured")
+        raise RuntimeError("whatsapp_local_profile_not_configured")
     available_tools = profile["tools"] if profile else (assistant_spec.tools if assistant_spec else [])
     filtered_assistant_tools = (
         filter_assistant_tools(
@@ -4780,8 +4775,6 @@ async def _generate_assistant_reply(
             )}],
         })
 
-    prompt_variables: dict[str, Any] = {"conversacion_id": conversation_id}
-
     def _build_request_template(*, include_tools: bool = True) -> dict[str, Any]:
         if profile:
             payload = dict(profile)
@@ -4789,10 +4782,7 @@ async def _generate_assistant_reply(
             payload["tools"] = filtered_assistant_tools if include_tools else []
             return payload
         if assistant.is_prompt:
-            return {
-                "prompt": build_prompt_payload(assistant, prompt_variables),
-                "text": {"format": {"type": "text"}},
-            }
+            raise RuntimeError("whatsapp_local_profile_not_configured")
         if not assistant_spec:
             raise RuntimeError("No se pudo resolver la configuración del asistente")
         payload: dict[str, Any] = {"model": assistant_spec.model}
@@ -5025,20 +5015,6 @@ async def _generate_assistant_reply(
             )
             previous_response_id = None
             result, tool_loop_retry_ms = await _run_assistant_generation(None)
-            debug_timings["tool_loop_retry_ms"] = tool_loop_retry_ms
-            tool_runtime_debug = result.side_effects.get("tool_runtime_debug")
-            if isinstance(tool_runtime_debug, dict) and tool_runtime_debug:
-                debug_timings["tool_runtime_debug"] = tool_runtime_debug
-        elif assistant.is_prompt and prompt_variables and _is_unknown_prompt_variable_error(exc):
-            log_event(
-                logger,
-                "whatsapp.prompt_variables_retry_without_variables",
-                conversation_id=conversation_id,
-                prompt_id=assistant.prompt_id,
-                prompt_version=assistant.prompt_version,
-            )
-            prompt_variables = {"conversacion_id": prompt_variables.get("conversacion_id", conversation_id)}
-            result, tool_loop_retry_ms = await _run_assistant_generation(previous_response_id)
             debug_timings["tool_loop_retry_ms"] = tool_loop_retry_ms
             tool_runtime_debug = result.side_effects.get("tool_runtime_debug")
             if isinstance(tool_runtime_debug, dict) and tool_runtime_debug:

@@ -37,9 +37,9 @@ La configuración consultada el 5 de diciembre de 2026 muestra seis organizacion
 con prompt de prospección dedicado: 5CC, Almacenes del Muro, GEOACTIV / TAL-IA,
 Grupo Gran Peñón, IMLUX y RS RENTAUTO. Digitalenfa, Pui-Geoactiv y Sinergia Lidera
 no tienen prompt de prospección separado; conservan su fallback histórico al prompt
-de atención. El runtime ya no envía un prompt
-guardado de OpenAI si falta el perfil local y registra
-`whatsapp.prospeccion_local_profile_missing`.
+de atención. El runtime ya no envía un prompt guardado de OpenAI si falta cualquier
+perfil local. En ese caso registra `whatsapp.local_profile_missing` y falla de
+forma explícita, tanto para atención como para prospección.
 
 ## Fuente canónica de instrucciones y funciones
 
@@ -72,8 +72,9 @@ IDs confirmados aquí:
 | --- | --- | --- | --- |
 | Almacenes del Muro / UNIDEL | `3f57cbb4-c2dc-4ac8-bd1b-1862cce0951b` | `vs_6aac16487a488191af7c0b6be9215470` | Atención y prospección del tenant. |
 | RS RENTAUTO | `90b152b1-d49f-4289-b4b8-f141f01071ae` | `vs_6a84cda90550819198741c908d59c3b7` | Atención y prospección del tenant. |
-| GEOACTIV / TAL-IA | `00000000-0000-0000-0000-000000000001` | Sin vector store | No configurar `file_search`. |
+| GEOACTIV / TAL-IA | `00000000-0000-0000-0000-000000000001` | Atención: `vs_6adb8f767838819182e8572a834399a2`; prospección: `vs_6adb8ffd560c8191904c0c880e5903f0` | Atención normal y Webchat usan la primera; prospección WhatsApp usa la segunda. |
 | GEOACTIV | `cc0b0c64-ef9c-4dbd-bf6a-faeb401922b8` | `vs_6a79250635108191ae908f8e6db94c89` | Flujos del tenant GEOACTIV. |
 
-Esta autorización de reutilización no se extiende a 5CC, PUI, Digitalenfa ni a
-ningún otro tenant. Cada flujo debe seguir aislado por organización.
+5CC usa `vs_6a7e03cc5da48191b7dd904bf796247c` y PUI usa
+`vs_6a0b45cfe7608191a8ced6498d863346`; cada store solo se reutiliza entre flujos
+de su propio tenant. Digitalenfa y los demás tenants mantienen su aislamiento.

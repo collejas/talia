@@ -391,6 +391,12 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "type": "file_search",
+      "vector_store_ids": [
+        "vs_6adb8f767838819182e8572a834399a2"
+      ]
     }
   ]
 }

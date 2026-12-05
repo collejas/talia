@@ -10,6 +10,7 @@ import time
 import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 from urllib.parse import urlparse
@@ -24,9 +25,6 @@ from zoneinfo import ZoneInfo
 from app.assistants import registry
 from app.assistants.manager import AssistantConfig
 from app.assistants.runtime import AssistantSpec, resolve_assistant_spec
-from app.assistants.runtime import (
-    build_prompt_payload as build_assistant_prompt_payload,
-)
 from app.assistants.runtime import (
     CATALOG_INMOBILIARIO_TOOL_NAMES,
     CATALOG_NO_INMOBILIARIO_TOOL_NAMES,
@@ -2390,6 +2388,71 @@ def _parse_org_uuid(value: str | None) -> UUID | None:
         return None
 
 
+def _resolve_webchat_assistant(
+    assistant_id: str | None,
+    prompt_version: str | None,
+    project_id: str | None,
+) -> AssistantConfig:
+    configured_id = (assistant_id or "").strip()
+    if not configured_id:
+        return registry.resolve_assistant("landing")
+    if configured_id.startswith("pmpt_"):
+        return AssistantConfig(
+            assistant_id=None,
+            prompt_id=configured_id,
+            prompt_version=prompt_version or settings.openai_prompt_webchat_version or settings.openai_prompt_version,
+            project_id=project_id or settings.openai_project_id,
+        )
+    return AssistantConfig(
+        assistant_id=configured_id,
+        prompt_id=None,
+        project_id=project_id or settings.openai_project_id,
+    )
+
+
+@lru_cache(maxsize=256)
+def _load_webchat_profile(
+    organization_id: UUID | None,
+    prompt_id: str | None,
+    version: str | None,
+) -> dict[str, Any] | None:
+    if not organization_id or not re.fullmatch(r"pmpt_[A-Za-z0-9]+", prompt_id or ""):
+        return None
+    if not re.fullmatch(r"[0-9]+", version or ""):
+        return None
+    profiles = Path(__file__).resolve().parents[2] / "assistants" / "webchat_profiles"
+    path = profiles / str(UUID(str(organization_id))) / f"{prompt_id}.{version}.json"
+    if not path.is_file():
+        return None
+    profile = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(profile, dict):
+        raise ValueError("webchat_local_profile_invalid")
+    if not isinstance(profile.get("model"), str) or not profile["model"].strip():
+        raise ValueError("webchat_local_profile_model_missing")
+    if not isinstance(profile.get("instructions"), str) or not profile["instructions"].strip():
+        raise ValueError("webchat_local_profile_instructions_missing")
+    tools = profile.get("tools")
+    if not isinstance(tools, list):
+        raise ValueError("webchat_local_profile_tools_invalid")
+    for tool in tools:
+        if not isinstance(tool, dict) or tool.get("type") not in {"function", "file_search"}:
+            raise ValueError("webchat_local_profile_tool_type_invalid")
+        if tool.get("type") == "function" and (
+            not isinstance(tool.get("name"), str)
+            or not isinstance(tool.get("parameters"), dict)
+        ):
+            raise ValueError("webchat_local_profile_function_invalid")
+        if tool.get("type") == "file_search":
+            store_ids = tool.get("vector_store_ids")
+            if not isinstance(store_ids, list) or not store_ids or any(
+                not isinstance(store_id, str)
+                or not re.fullmatch(r"vs_[A-Za-z0-9]+", store_id)
+                for store_id in store_ids
+            ):
+                raise ValueError("webchat_local_profile_vector_store_invalid")
+    return profile
+
+
 def _extract_metadata_alias(metadata: dict[str, Any] | None) -> str | None:
     if not isinstance(metadata, dict):
         return None
@@ -3184,23 +3247,11 @@ async def handle_message(
     assistant: AssistantConfig
     try:
         assistant_resolve_started = time.perf_counter()
-        if runtime_assistant_id:
-            # Permite configurar por tenant vía `organizaciones.config.webchat.assistant_id`.
-            if runtime_assistant_id.startswith("pmpt_"):
-                    assistant = AssistantConfig(
-                        assistant_id=None,
-                        prompt_id=runtime_assistant_id,
-                        prompt_version=runtime_prompt_version or settings.openai_prompt_webchat_version or settings.openai_prompt_version,
-                        project_id=runtime_openai_project_id or settings.openai_project_id,
-                    )
-            else:
-                assistant = AssistantConfig(
-                    assistant_id=runtime_assistant_id,
-                    prompt_id=None,
-                    project_id=runtime_openai_project_id or settings.openai_project_id,
-                )
-        else:
-            assistant = registry.resolve_assistant("landing")
+        assistant = _resolve_webchat_assistant(
+            runtime_assistant_id,
+            runtime_prompt_version,
+            runtime_openai_project_id,
+        )
         if runtime_openai_project_id:
             assistant.project_id = runtime_openai_project_id
         _record_stage_timing(stage_timings, "assistant_resolve_ms", assistant_resolve_started)
@@ -3528,13 +3579,44 @@ async def append_manual_agent_context(
     openai_conversation_id = conversation_meta.get("openai_conversation_id")
     previous_response_id = conversation_meta.get("last_response_id")
 
-    try:
-        assistant = registry.resolve_assistant("landing")
-    except ValueError as exc:  # pragma: no cover - configuración inválida
-        logger.exception("webchat.manual_context.assistant_unavailable", extra={"error": str(exc)})
+    org_uuid = _parse_org_uuid(conversation_meta.get("organizacion_id"))
+    runtime_settings = None
+    if org_uuid:
+        try:
+            runtime_settings = await tenant_runtime.get_webchat_runtime_settings(
+                organizacion_id=org_uuid
+            )
+        except Exception as exc:  # pragma: no cover - configuración remota inválida
+            logger.exception(
+                "webchat.manual_context.runtime_settings_failed",
+                extra={"organizacion_id": str(org_uuid), "error": str(exc)},
+            )
+            return
+    assistant = _resolve_webchat_assistant(
+        runtime_settings.assistant_id if runtime_settings else None,
+        runtime_settings.prompt_version if runtime_settings else None,
+        runtime_settings.project_id if runtime_settings else None,
+    )
+    client = openai_service.get_assistant_client(
+        api_key=runtime_settings.openai_api_key if runtime_settings else None,
+        project_id=runtime_settings.project_id if runtime_settings else None,
+    )
+    local_profile = (
+        _load_webchat_profile(org_uuid, assistant.prompt_id, assistant.prompt_version)
+        if assistant.is_prompt
+        else None
+    )
+    if assistant.is_prompt and local_profile is None:
+        logger.error(
+            "webchat.local_profile_missing",
+            extra={
+                "organizacion_id": str(org_uuid) if org_uuid else None,
+                "prompt_id": assistant.prompt_id,
+                "prompt_version": assistant.prompt_version,
+                "source": "manual_context",
+            },
+        )
         return
-
-    client = openai_service.get_assistant_client()
     assistant_spec: AssistantSpec | None = None
     if not assistant.is_prompt:
         if not assistant.assistant_id:
@@ -3548,15 +3630,15 @@ async def append_manual_agent_context(
 
     catalog_inmobiliario_enabled = True
     catalog_no_inmobiliario_enabled = True
-    org_uuid_value = _resolve_org_uuid(conversation_meta.get("organizacion_id"))
-    if org_uuid_value:
+    org_uuid_value = str(org_uuid) if org_uuid else None
+    if org_uuid:
         try:
             catalog_inmobiliario_enabled = await tenant_runtime.is_catalog_inmobiliario_enabled(
-                organizacion_id=UUID(org_uuid_value),
+                organizacion_id=org_uuid,
                 channel="webchat",
             )
             catalog_no_inmobiliario_enabled = await tenant_runtime.is_catalog_no_inmobiliario_enabled(
-                organizacion_id=UUID(org_uuid_value),
+                organizacion_id=org_uuid,
                 channel="webchat",
             )
         except Exception as exc:  # pragma: no cover
@@ -3606,14 +3688,20 @@ async def append_manual_agent_context(
     elif previous_response_id:
         request_kwargs["previous_response_id"] = previous_response_id
 
-    if assistant.is_prompt:
-        try:
-            request_kwargs["prompt"] = _build_prompt_payload(assistant, context)
-        except ValueError as exc:
-            logger.exception(
-                "webchat.manual_context.prompt_payload_failed", extra={"error": str(exc)}
-            )
-            return
+    if local_profile:
+        request_kwargs["model"] = local_profile["model"]
+        note = (
+            "Nota interna: si recibes una nota del agente humano, no generes una respuesta "
+            "para el visitante; únicamente incorpora su contenido al contexto."
+        )
+        request_kwargs["instructions"] = f"{local_profile['instructions']}\n\n{note}".strip()
+        filtered_tools = filter_assistant_tools(
+            local_profile["tools"],
+            catalog_inmobiliario_enabled=catalog_inmobiliario_enabled,
+            catalog_no_inmobiliario_enabled=catalog_no_inmobiliario_enabled,
+        )
+        if filtered_tools:
+            request_kwargs["tools"] = filtered_tools
         request_kwargs["text"] = {"format": {"type": "text"}}
     else:
         if not assistant_spec:
@@ -3841,6 +3929,26 @@ async def _run_assistant_turn(
     inventory_context_text: str | None = None,
 ) -> tuple[str | None, dict[str, Any], list[str], list[str], str | None, dict[str, Any]]:
     """Gestiona la interacción con OpenAI y la resolución de tool calls."""
+    local_profile = (
+        _load_webchat_profile(
+            _parse_org_uuid(organizacion_id),
+            assistant.prompt_id,
+            assistant.prompt_version,
+        )
+        if assistant.is_prompt
+        else None
+    )
+    if assistant.is_prompt and local_profile is None:
+        logger.error(
+            "webchat.local_profile_missing",
+            extra={
+                "organizacion_id": organizacion_id,
+                "prompt_id": assistant.prompt_id,
+                "prompt_version": assistant.prompt_version,
+            },
+        )
+        raise RuntimeError("webchat_local_profile_not_configured")
+
     debug_timings: dict[str, float] = {}
     metadata_payload = {
         "session_id": context.session_id,
@@ -4134,28 +4242,35 @@ async def _run_assistant_turn(
         "max_output_tokens": max_output_tokens,
         "temperature": 0.4,
     }
-    prompt_variables: dict[str, Any] = {"conversacion_id": context.conversation_id}
-    if runtime_location_href:
-        prompt_variables["location_href"] = runtime_location_href
+    configured_tools = (
+        local_profile["tools"]
+        if local_profile
+        else assistant_spec.tools if assistant_spec else []
+    )
+    filtered_tools = filter_assistant_tools(
+        configured_tools,
+        catalog_inmobiliario_enabled=catalog_inmobiliario_enabled,
+        catalog_no_inmobiliario_enabled=catalog_no_inmobiliario_enabled,
+        agenda_enabled=agenda_enabled,
+    )
 
     def _build_request_template(*, include_tools: bool = True) -> dict[str, Any]:
-        if assistant.is_prompt:
-            prompt_payload = _build_prompt_payload(assistant, context, prompt_variables)
-            return {
-                "prompt": prompt_payload,
+        if local_profile:
+            payload: dict[str, Any] = {
+                "model": local_profile["model"],
+                "instructions": local_profile["instructions"],
                 "text": {"format": {"type": "text"}},
             }
+            if include_tools and filtered_tools:
+                payload["tools"] = filtered_tools
+            return payload
+        if assistant.is_prompt:
+            raise RuntimeError("webchat_local_profile_not_configured")
         if not assistant_spec:
             raise ValueError("No se pudo resolver la configuración del asistente")
         payload: dict[str, Any] = {"model": assistant_spec.model}
         if assistant_spec.instructions:
             payload["instructions"] = assistant_spec.instructions
-        filtered_tools = filter_assistant_tools(
-            assistant_spec.tools,
-            catalog_inmobiliario_enabled=catalog_inmobiliario_enabled,
-            catalog_no_inmobiliario_enabled=catalog_no_inmobiliario_enabled,
-            agenda_enabled=agenda_enabled,
-        )
         if include_tools and filtered_tools:
             payload["tools"] = filtered_tools
         return payload
@@ -4182,47 +4297,19 @@ async def _run_assistant_turn(
     )
 
     tool_loop_started = time.perf_counter()
-    try:
-        result = await run_tool_loop(
-            client=client,
-            assistant=assistant,
-            assistant_spec=assistant_spec,
-            context=runtime_context,
-            initial_request=request_kwargs,
-            request_template=lambda: _build_request_template(include_tools=True),
-            execute_tool=lambda name, args, _: _execute_function_call(name, args, context),
-            openai_conversation_id=openai_conversation_id,
-            previous_response_id=previous_response_id,
-            api_key=api_key,
-            log=logger,
-        )
-    except Exception as exc:
-        if assistant.is_prompt and prompt_variables and _is_unknown_prompt_variable_error(exc):
-            log_event(
-                logger,
-                "webchat.prompt_variables_retry_without_variables",
-                conversation_id=context.conversation_id,
-                prompt_id=assistant.prompt_id,
-                prompt_version=assistant.prompt_version,
-            )
-            prompt_variables = {}
-            request_kwargs.update(_build_request_template(include_tools=True))
-            tool_loop_started = time.perf_counter()
-            result = await run_tool_loop(
-                client=client,
-                assistant=assistant,
-                assistant_spec=assistant_spec,
-                context=runtime_context,
-                initial_request=request_kwargs,
-                request_template=lambda: _build_request_template(include_tools=True),
-                execute_tool=lambda name, args, _: _execute_function_call(name, args, context),
-                openai_conversation_id=openai_conversation_id,
-                previous_response_id=previous_response_id,
-                api_key=api_key,
-                log=logger,
-            )
-        else:
-            raise
+    result = await run_tool_loop(
+        client=client,
+        assistant=assistant,
+        assistant_spec=assistant_spec,
+        context=runtime_context,
+        initial_request=request_kwargs,
+        request_template=lambda: _build_request_template(include_tools=True),
+        execute_tool=lambda name, args, _: _execute_function_call(name, args, context),
+        openai_conversation_id=openai_conversation_id,
+        previous_response_id=previous_response_id,
+        api_key=api_key,
+        log=logger,
+    )
     debug_timings["tool_loop_ms"] = round((time.perf_counter() - tool_loop_started) * 1000, 2)
 
     assistant_reply = _extract_text_from_response(result.response)
@@ -5786,18 +5873,3 @@ def _extract_metadata_from_content(content: str) -> dict[str, Any] | None:
     if isinstance(metadata, Mapping):
         return {str(key): val for key, val in metadata.items() if val is not None}
     return None
-
-
-def _build_prompt_payload(
-    assistant: AssistantConfig,
-    context: WebchatContext,
-    variables: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Puente específico para usar el helper compartido con el contexto webchat."""
-    prompt_variables = variables if variables is not None else {"conversacion_id": context.conversation_id}
-    return build_assistant_prompt_payload(assistant, prompt_variables)
-
-
-def _is_unknown_prompt_variable_error(exc: Exception) -> bool:
-    text = str(exc or "").lower()
-    return "prompt_variable_unknown" in text or "unknown prompt variables" in text
