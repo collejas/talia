@@ -24,8 +24,8 @@ export async function PUT(request: Request) {
     organizacionId: null,
     withUserToken: true,
     body: {
-      prompt_id: body?.prompt_id,
-      prompt_version: body?.prompt_version,
+      instrucciones: body?.instrucciones,
+      modelo: body?.modelo,
       activo: body?.activo,
     },
   })

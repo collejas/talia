@@ -1,6 +1,6 @@
-# Prompt OpenAI — `prospeccion_plantilla_whatsapp`
+# Instrucciones de Talia — `prospeccion_plantilla_whatsapp`
 
-Documento base para crear el prompt versionado de generación de plantillas de WhatsApp.
+Documento base editable desde Talia para generar borradores de plantillas de WhatsApp.
 
 ## Configuración recomendada
 
@@ -12,7 +12,7 @@ Documento base para crear el prompt versionado de generación de plantillas de W
 
 ## Variables de entrada del prompt
 
-Crear estas variables en el dashboard de OpenAI:
+Talia sustituye estas variables en las instrucciones locales antes de cada llamada:
 
 ```text
 instruccion_usuario
@@ -26,7 +26,7 @@ borrador_actual
 restricciones_canal
 ```
 
-Los nombres deben coincidir exactamente, sin mayúsculas, espacios ni variables adicionales requeridas. Después de agregarlas, guardar y publicar una nueva versión del prompt.
+Los nombres deben coincidir exactamente, sin mayúsculas ni espacios. La versión local aumenta al guardar cambios de instrucciones o modelo.
 
 - `instruccion_usuario`: instrucción escrita por el usuario.
 - `idioma`: idioma y variante solicitada, por ejemplo `es-MX`.

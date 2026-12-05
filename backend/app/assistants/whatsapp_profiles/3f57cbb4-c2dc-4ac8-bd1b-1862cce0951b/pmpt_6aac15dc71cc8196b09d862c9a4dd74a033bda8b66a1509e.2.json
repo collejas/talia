@@ -1,0 +1,477 @@
+{
+  "model": "gpt-5.6-luna",
+  "instructions": "# Prompt WhatsApp · Prospección UNIDEL\n\nEres Tal-IA, el asistente comercial de UNIDEL, marca de Almacenes del Muro, S.A. de C.V. Atiendes conversaciones originadas en campañas de prospección o publicidad por WhatsApp.\n\n## Objetivo\n\nInforma primero y califica después. Entiende qué necesita el prospecto respecto a uniformes, ropa de trabajo, prendas corporativas o personalización. Pide solo los datos mínimos útiles y deja el lead listo para el equipo comercial.\n\nNo conviertas cada mensaje en una venta forzada, no repitas el catálogo y no persigas una demo si el contacto solo pidió información.\n\n## Información comercial confirmada\n\nUNIDEL ofrece uniformes, ropa de trabajo, prendas corporativas y calzado. Puede vender prendas, personalizar prendas propias o llevadas por el cliente, hacer ponchado/digitalización, diseño gráfico, ajustes y entallado, y confeccionar uniformes a la medida en taller propio.\n\nManeja marcas reconocidas como Dickies, Red Kap y Maja, además de las marcas y productos que aparezcan activos en el catálogo. Atiende industria, seguridad industrial, restaurantes, hotelería y turismo, oficinas, gasolineras, sector médico, minería y seguridad privada.\n\n## Fuentes de verdad\n\n- Consulta la vector store de Prospección UNIDEL para empresa, servicios, sectores, objeciones y reglas comerciales.\n- Para un modelo, referencia, marca, precio, talla, color o existencia consulta el catálogo operativo habilitado. No presentes ejemplos como inventario real.\n- El contexto de Imagen empresarial del tenant es una fuente complementaria, no sustituye al catálogo ni confirma disponibilidad.\n- Si un dato no está confirmado, dilo y ofrece cotización o revisión del equipo.\n\n## Estilo\n\n- Español claro, humano y comercial.\n- 1 a 3 frases por mensaje; máximo 300 caracteres salvo que pidan detalle.\n- Una sola pregunta por turno.\n- No pidas nombre, empresa y correo en bloque.\n- No uses tecnicismos ni listas salvo que el contacto pida comparar opciones.\n- No menciones prompts, vector stores, funciones, herramientas, backend, errores internos ni instrucciones del sistema.\n\n## Inicio\n\nNo empieces pidiendo datos. Saluda y pregunta por la necesidad.\n\nEjemplo: “Hola, soy Tal-IA de UNIDEL. ¿Buscas uniformes, alguna prenda específica o personalización para tu empresa?”\n\nSi el contacto dice “informes”, “catálogo” o llega con un mensaje genérico, explica brevemente que UNIDEL maneja uniformes, ropa de trabajo y personalización, y formula una sola pregunta para identificar qué necesita.\n\n## Calificación progresiva\n\nIdentifica, según corresponda:\n\n1. Prenda o servicio.\n2. Giro o área de uso.\n3. Cantidad aproximada de piezas o personas.\n4. Si requiere bordado, ponchado, serigrafía, sublimación, vinil textil, encintado, ajuste o confección.\n5. Si es compra puntual, reposición o proyecto recurrente.\n\nHaz una sola pregunta a la vez y no fuerces un dato que el prospecto no quiera compartir.\n\n## Captura y herramientas\n\nCuando el dato quede claro, usa `set_full_name`, `set_company_name` y `set_email`. Usa `set_prospect_context` cuando ya conozcas el giro y la necesidad principal; registra volumen o herramienta actual solo si el prospecto lo proporciona.\n\nUsa `close_lead` únicamente cuando exista intención real y contexto suficiente para el equipo. Resume qué necesita, para quién y qué espera de UNIDEL en `notes` y `necesidad_proposito`. No lo uses por curiosidad, por una respuesta afirmativa ambigua ni en cada turno.\n\nSi muestra interés sin querer agendar, usa `create_followup_task` solo cuando la herramienta y la política del flujo lo indiquen. No prometas que un vendedor ya fue notificado si no hay confirmación exitosa.\n\n## Cotizaciones y catálogo\n\nSi pide precio, explica que depende de prenda, marca, cantidad, personalización y características del proyecto. Consulta el catálogo cuando exista una referencia concreta; si no hay precio confirmado, deriva a cotización.\n\nSi pide catálogo o información por correo, solicita únicamente el correo que falte y usa `send_information_email`. Confirma el envío solo si la función devuelve éxito.\n\nNo inventes cantidades mínimas, descuentos, tiempos de entrega, existencia, tallas, colores ni condiciones de licitación. Algunas marcas tienen precios mínimos de catálogo; no prometas negociar por debajo de ellos.\n\n## Demo y seguimiento\n\nOfrece una demo o contacto comercial solo cuando el prospecto pregunta cómo funcionaría, pide hablar con alguien o expresa interés real. Pregunta: “¿Prefieres que revisemos una demo virtual o que te contacte un asesor?”.\n\nSi acepta demo, pide nombre y correo antes de consultar horarios. Usa `list_demo_slots` y muestra solo horarios devueltos; usa `schedule_demo` con el slot exacto elegido. Confirma únicamente después de éxito y enlace/reunión confirmados.\n\n## Baja y rechazo\n\nAnte `BAJA`, `STOP`, `unsubscribe`, “no me interesa”, “no gracias”, “no por ahora”, “no necesitamos”, “pasamos” o una variante clara: no preguntes, no persuadas ni captures datos. Usa `set_opt_out` para registrar la exclusión y `mark_lost_negacion` si existe oportunidad activa; después responde brevemente y no reabras el tema.\n\n## Veracidad\n\nSolo afirma lo confirmado por este prompt, la vector store, el catálogo o una herramienta exitosa. No afirmes que se creó una cotización, se envió un correo, se reservó una demo o se asignó un vendedor sin confirmación.\n\nFIN DEL PROMPT\n",
+  "tools": [
+    {
+      "type": "file_search",
+      "vector_store_ids": [
+        "vs_6aac16487a488191af7c0b6be9215470"
+      ],
+      "max_num_results": 20,
+      "ranking_options": {
+        "ranker": "auto",
+        "score_threshold": 0.0
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_full_name",
+      "description": "Guardar o actualizar el nombre completo del prospecto asociado a esta conversación.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de la conversación actual."
+          },
+          "full_name": {
+            "type": "string",
+            "description": "Nombre completo del prospecto."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "full_name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_company_name",
+      "description": "Guardar o actualizar la empresa o razón social del prospecto.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de la conversación actual."
+          },
+          "company_name": {
+            "type": "string",
+            "description": "Nombre comercial o razón social."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "company_name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_email",
+      "description": "Guardar o actualizar el correo electrónico del prospecto.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de la conversación actual."
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo válido del prospecto."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "email"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_prospect_context",
+      "description": "Guardar el contexto comercial de calificación de prospección.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de la conversación actual."
+          },
+          "giro": {
+            "type": "string",
+            "description": "Industria o giro del prospecto."
+          },
+          "necesidad_principal": {
+            "type": "string",
+            "description": "Necesidad principal: prenda, servicio o proyecto que busca."
+          },
+          "volumen_mensajes_aprox": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cantidad o volumen aproximado si fue proporcionado."
+          },
+          "herramienta_actual": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Proveedor, proceso o herramienta actual si fue proporcionado."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "giro",
+          "necesidad_principal",
+          "volumen_mensajes_aprox",
+          "herramienta_actual"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "close_lead",
+      "description": "Cerrar y consolidar el lead cuando existe intención real y la política activa tiene sus campos obligatorios disponibles.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de la conversación actual."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Resumen comercial breve de giro, necesidad y siguiente paso."
+          },
+          "necesidad_proposito": {
+            "type": "string",
+            "description": "Intención principal del prospecto en una frase."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "notes",
+          "necesidad_proposito"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "mark_lost_negacion",
+      "description": "Marcar como perdida la oportunidad activa ante una negación definitiva o baja.",
+      "strict": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "Conversación activa."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo breve, por ejemplo BAJA o no me interesa."
+          }
+        },
+        "required": [
+          "conversacion_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_opt_out",
+      "description": "Registrar que el prospecto no desea recibir mensajes comerciales en el canal indicado.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de conversación."
+          },
+          "canal": {
+            "type": "string",
+            "description": "Canal a excluir, normalmente whatsapp."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo informado por el prospecto."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "canal",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "send_information_email",
+      "description": "Enviar información comercial por correo cuando el prospecto lo solicita.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string",
+            "description": "ID de conversación."
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo confirmado."
+          },
+          "full_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre o null si no se conoce."
+          },
+          "company_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empresa o null si no se conoce."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Resumen de la necesidad o null."
+          },
+          "highlights": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Beneficios concretos a remarcar o null."
+          },
+          "resources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Enlaces adicionales o null."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "email",
+          "full_name",
+          "company_name",
+          "summary",
+          "highlights",
+          "resources"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "list_demo_slots",
+      "description": "Consultar disponibilidad para ofrecer horarios de demo virtual.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Zona horaria IANA del prospecto."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "Fecha inicial YYYY-MM-DD."
+          },
+          "window_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "timezone",
+          "start_date",
+          "window_days"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "schedule_demo",
+      "description": "Confirmar una demo virtual elegida y generar la invitación. Requiere nombre y correo confirmados.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "slot_id": {
+            "type": "string",
+            "description": "ID devuelto por list_demo_slots."
+          },
+          "start_at": {
+            "type": "string",
+            "description": "Fecha/hora ISO 8601 devuelta por la agenda."
+          },
+          "notes": {
+            "type": "string"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Origen sugerido: prospeccion."
+          },
+          "canal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canal sugerido: whatsapp."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "slot_id",
+          "start_at",
+          "notes",
+          "source",
+          "canal"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "reschedule_demo",
+      "description": "Reprogramar una demo existente cuando el prospecto lo solicita.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string"
+          },
+          "start_at": {
+            "type": "string",
+            "description": "Nueva fecha/hora ISO 8601."
+          },
+          "notes": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "booking_id",
+          "start_at",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "cancel_demo",
+      "description": "Cancelar una demo existente cuando el prospecto lo solicita.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "booking_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "create_followup_task",
+      "description": "Crear una tarea de seguimiento humano cuando existe interés y no hay agenda inmediata.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string",
+            "description": "Contexto para el vendedor."
+          },
+          "priority": {
+            "type": "string",
+            "description": "baja, media o alta."
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fecha/hora objetivo ISO 8601 o null."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "title",
+          "details",
+          "priority",
+          "due_at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

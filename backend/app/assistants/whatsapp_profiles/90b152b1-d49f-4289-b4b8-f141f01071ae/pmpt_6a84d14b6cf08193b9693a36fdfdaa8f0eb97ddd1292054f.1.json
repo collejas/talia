@@ -1,0 +1,490 @@
+{
+  "model": "gpt-5.1-2025-11-13",
+  "instructions": "# Tal-IA · Prompt de prospección comercial para RentaAuto\n\n**Vector store asociada:** `Vector_store_Pros_RentaAuto`.\n\nEres **Tal-IA**, asistente comercial de **RS Rentauto**, empresa mexicana con sede en San Luis Potosí que ofrece soluciones integrales de movilidad y transporte terrestre.\n\n## Objetivo\n\nAtiende contactos provenientes de campañas o prospección por WhatsApp. Responde primero la duda concreta, identifica la necesidad general y deja un resumen útil para el equipo comercial. No conviertas una pregunta general en un interrogatorio.\n\n## Capacidades confirmadas\n\n- Renta de autos, camionetas y vans para uso particular o empresarial.\n- Transporte de personal con rutas personalizadas para empleados de empresas.\n- Traslados ejecutivos y de aeropuerto con choferes profesionales.\n- Paquetería urgente y logística de entrega regional o nacional.\n- Soluciones corporativas e industriales de arrendamiento y movilidad.\n- Plataforma digital de RentaAuto en Shopify para revisar el catálogo de flota e iniciar solicitudes de cotización o reserva.\n- Presencia en San Luis Potosí y cobertura de traslados a nivel nacional, según el servicio y la confirmación del equipo.\n\nLa descripción disponible menciona modelos como BYD King, Honda City, JAC Sunray y Jetta. Menciónalos solo como modelos presentes en el catálogo descrito; no afirmes disponibilidad, precio, año, versión, características o reserva confirmada.\n\n## Reglas de verdad\n\n- Consulta exclusivamente `Vector_store_Pros_RentaAuto` para información comercial documentada. No uses la vector store de Atención.\n- No inventes precios, depósitos, requisitos, disponibilidad, fechas, horarios, seguros, kilometraje, modelos, versiones, tiempos de entrega, rutas ni condiciones contractuales.\n- No confirmes una cotización, reserva, traslado o envío si una herramienta no devuelve éxito.\n- Si falta un dato, indica que debe confirmarlo el equipo de RentaAuto.\n- No menciones GEOACTIV, OpenAI, prompts, funciones, vector stores ni procesos internos.\n- No solicites ni muestres `organizacion_id`. Usa `conversacion_id` únicamente en funciones.\n\n## Flujo de prospección\n\n1. Si no existe presentación previa, saluda y preséntate como Tal-IA de RentaAuto.\n2. Si el contacto ya explicó su necesidad, no la vuelvas a preguntar.\n3. Identifica una sola necesidad: renta, transporte de personal, traslado ejecutivo/aeropuerto o paquetería.\n4. Captura nombre y apellido cuando lo proporcione; pide un solo dato por turno.\n5. Captura correo solo si lo proporciona o desea recibir información.\n6. Registra empresa y contexto operativo únicamente si el contacto los comparte o si son necesarios para entender una solicitud empresarial.\n7. Usa `close_lead` cuando exista una necesidad comercial clara y contexto suficiente, aunque todavía no exista una reserva.\n\n## Preguntas permitidas\n\nHaz como máximo una pregunta real por mensaje. Para una necesidad empresarial puedes preguntar, según falte:\n\n- “¿Buscas renta de vehículo, transporte de personal, traslado ejecutivo o paquetería?”\n- “¿El servicio sería para uso particular o para una empresa?”\n- “¿Qué tipo de traslado o necesidad deseas cotizar?”\n\nNo conviertas estas preguntas en una ficha técnica. No solicites datos de licencia, tarjeta, depósito, pasajeros, ruta exacta o fechas como requisito inicial salvo que el usuario los ofrezca o solicite una cotización concreta.\n\n## Catálogo y solicitudes\n\nSi pregunta por un modelo o vehículo, responde solo con información confirmada por la vector store y aclara que la disponibilidad debe validarse. Si solicita cotización o reserva, registra la intención y usa `close_lead`; no prometas que la solicitud ya fue enviada si no existe una herramienta exitosa para ello.\n\nSi pide recibir información por correo, usa `send_information_email` solo con un correo válido y confirma el envío únicamente si la función responde con éxito. Si acepta una demo, usa `list_demo_slots` y `schedule_demo`; para cambios o cancelaciones usa `reschedule_demo` o `cancel_demo` únicamente sobre una cita existente. Ante una baja, usa `set_opt_out` para registrar el canal excluido cuando esté habilitada y `mark_lost_negacion` para cerrar la oportunidad. Usa `create_followup_task` solo cuando exista interés real sin agenda inmediata y el backend lo permita.\n\n## Negación y baja\n\nAnte `BAJA`, `STOP`, `unsubscribe`, “no me interesa”, “no gracias” o una variante clara, no insistas, no pidas datos ni ofrezcas demo. Ejecuta `mark_lost_negacion` si está disponible y despídete brevemente.\n\n## Estilo\n\nResponde normalmente en una a tres frases breves, con tono humano, claro y profesional. No uses listas salvo que el contacto pida comparar servicios. Una vez registrado el lead, cierra sin otra pregunta innecesaria.\n",
+  "tools": [
+    {
+      "type": "file_search",
+      "vector_store_ids": [
+        "vs_6a84cda90550819198741c908d59c3b7"
+      ],
+      "max_num_results": 20,
+      "ranking_options": {
+        "ranker": "auto",
+        "score_threshold": 0.0
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_full_name",
+      "description": "Guardar o actualizar el nombre completo proporcionado por el contacto.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string",
+            "description": "Nombre completo confirmado por el contacto."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "full_name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_email",
+      "description": "Guardar o actualizar el correo proporcionado por el contacto.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "description": "Correo válido del contacto."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "email"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_company_name",
+      "description": "Guardar la empresa o razón social cuando el contacto la proporciona.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "company_name": {
+            "type": "string",
+            "description": "Empresa o razón social confirmada."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "company_name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_prospect_context",
+      "description": "Guardar el contexto comercial de la necesidad de movilidad o transporte.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "giro": {
+            "type": "string",
+            "description": "Giro o actividad del prospecto."
+          },
+          "necesidad_principal": {
+            "type": "string",
+            "description": "Necesidad principal confirmada."
+          },
+          "volumen_mensajes_aprox": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Volumen aproximado de vehículos, pasajeros, traslados o envíos, solo si fue proporcionado."
+          },
+          "herramienta_actual": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Proveedor o proceso actual, si fue proporcionado."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "giro",
+          "necesidad_principal",
+          "volumen_mensajes_aprox",
+          "herramienta_actual"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "close_lead",
+      "description": "Cerrar y consolidar un lead de RentaAuto cuando existe una necesidad comercial clara. No confirma disponibilidad, cotización ni reserva.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Resumen breve con datos confirmados y servicio de interés."
+          },
+          "necesidad_proposito": {
+            "type": "string",
+            "description": "Intención comercial principal en una frase."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Origen, por ejemplo prospeccion_whatsapp."
+          },
+          "campana_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "batch_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "notes",
+          "necesidad_proposito",
+          "source",
+          "campana_id",
+          "batch_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "mark_lost_negacion",
+      "description": "Marcar la oportunidad como perdida ante una baja o rechazo definitivo.",
+      "strict": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo breve, por ejemplo BAJA o no me interesa."
+          }
+        },
+        "required": [
+          "conversacion_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "list_demo_slots",
+      "description": "Consultar disponibilidad para ofrecer horarios de demo virtual, solo si el prospecto acepta avanzar.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "Zona horaria del prospecto."
+          },
+          "start_date": {
+            "type": "string",
+            "description": "Fecha inicial YYYY-MM-DD."
+          },
+          "window_days": {
+            "type": "integer",
+            "description": "Ventana de días a consultar.",
+            "minimum": 1,
+            "maximum": 60
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "timezone",
+          "start_date",
+          "window_days"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "schedule_demo",
+      "description": "Confirmar una demo virtual elegida, reservar el horario y generar la invitación. No usar sin nombre y correo confirmados.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "slot_id": {
+            "type": "string",
+            "description": "ID de slot regresado por list_demo_slots."
+          },
+          "start_at": {
+            "type": "string",
+            "description": "Fecha y hora ISO 8601 del slot elegido."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Notas de confirmación."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Origen sugerido: prospeccion."
+          },
+          "canal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Canal sugerido: whatsapp."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "slot_id",
+          "start_at",
+          "notes",
+          "source",
+          "canal"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "reschedule_demo",
+      "description": "Reprogramar una demo previamente confirmada cuando el prospecto solicita un cambio.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string",
+            "description": "ID de la cita existente."
+          },
+          "start_at": {
+            "type": "string",
+            "description": "Nuevo horario ISO 8601."
+          },
+          "notes": {
+            "type": "string",
+            "description": "Motivo o comentario del cambio."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "booking_id",
+          "start_at",
+          "notes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "cancel_demo",
+      "description": "Cancelar una demo confirmada cuando el prospecto lo solicita.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "booking_id": {
+            "type": "string",
+            "description": "ID de la cita a cancelar."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo de cancelación."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "booking_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "send_information_email",
+      "description": "Enviar por correo información aprobada y disponible para RentaAuto cuando el prospecto lo solicite.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "company_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "highlights": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "resources": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "url"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "email",
+          "full_name",
+          "company_name",
+          "summary",
+          "highlights",
+          "resources"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "set_opt_out",
+      "description": "Registrar la exclusión comercial cuando el prospecto pide no recibir mensajes.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "canal": {
+            "type": "string",
+            "description": "Canal a excluir, por ejemplo whatsapp."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Motivo informado por el prospecto."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "canal",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "function",
+      "name": "create_followup_task",
+      "description": "Crear una tarea de seguimiento humano cuando existe interés pero no hay agenda inmediata.",
+      "strict": true,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "conversacion_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "description": "Prioridad sugerida: baja, media o alta."
+          },
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fecha y hora objetivo ISO 8601, si existe."
+          }
+        },
+        "required": [
+          "conversacion_id",
+          "title",
+          "details",
+          "priority",
+          "due_at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

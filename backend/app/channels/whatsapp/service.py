@@ -4297,6 +4297,16 @@ async def _generate_assistant_reply(
         assistant_spec = await resolve_assistant_spec(client, assistant.assistant_id)
         debug_timings["assistant_spec_ms"] = round((time.perf_counter() - assistant_spec_started) * 1000, 2)
     profile = _load_whatsapp_profile(organizacion_id, assistant.prompt_id, assistant.prompt_version)
+    if prospeccion_mode and assistant.is_prompt and profile is None:
+        logger.error(
+            "whatsapp.prospeccion_local_profile_missing",
+            extra={
+                "organizacion_id": str(organizacion_id) if organizacion_id else None,
+                "prompt_id": assistant.prompt_id,
+                "prompt_version": assistant.prompt_version,
+            },
+        )
+        raise RuntimeError("whatsapp_prospeccion_local_profile_not_configured")
     available_tools = profile["tools"] if profile else (assistant_spec.tools if assistant_spec else [])
     filtered_assistant_tools = (
         filter_assistant_tools(

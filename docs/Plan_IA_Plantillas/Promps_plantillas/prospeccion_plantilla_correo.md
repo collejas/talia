@@ -1,18 +1,18 @@
-# Prompt OpenAI — `prospeccion_plantilla_correo`
+# Instrucciones de Talia — `prospeccion_plantilla_correo`
 
-Documento base para crear el prompt versionado de generación de plantillas de correo.
+Documento base editable desde Talia para generar borradores de plantillas de correo.
 
 ## Configuración recomendada
 
 - Nombre: `prospeccion_plantilla_correo`
-- Tipo de uso: generación de borradores.
-- Salida: JSON estructurado.
+- Tipo de uso: generación de borradores desde Talia.
+- Salida: JSON estructurado por Responses API.
 - Persistencia/envío: responsabilidad exclusiva del backend y del usuario.
 - Temperatura: baja o la configuración equivalente que mantenga resultados consistentes.
 
 ## Variables de entrada del prompt
 
-Crear estas variables en el dashboard de OpenAI:
+Talia sustituye estas variables en las instrucciones locales antes de cada llamada:
 
 ```text
 instruccion_usuario
@@ -28,7 +28,7 @@ borrador_actual
 restricciones_canal
 ```
 
-Los nombres deben coincidir exactamente, sin mayúsculas, espacios ni variables adicionales requeridas. Después de agregarlas, guardar y publicar una nueva versión del prompt.
+Los nombres deben coincidir exactamente, sin mayúsculas ni espacios. La versión local aumenta al guardar cambios de instrucciones o modelo.
 
 - `instruccion_usuario`: instrucción escrita por el usuario.
 - `idioma`: idioma y variante solicitada, por ejemplo `es-MX`.

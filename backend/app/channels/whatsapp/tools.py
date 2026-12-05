@@ -1801,6 +1801,9 @@ async def execute_tool(
     if func == "send_information_package":
         return await lead_tools._handle_information_package(arguments, context)
 
+    if func == "set_opt_out":
+        return await _handle_set_opt_out(arguments, context)
+
     if func == "mark_lost_negacion":
         return await _handle_mark_lost_negacion(arguments, context)
 
@@ -2156,6 +2159,97 @@ async def execute_tool(
         }
 
     raise ValueError(f"La función '{func}' no está disponible en WhatsApp")
+
+
+async def _handle_set_opt_out(
+    arguments: dict[str, Any], context: ToolRuntimeContext
+) -> dict[str, Any]:
+    conversation_id = _require(arguments, "conversacion_id")
+    if conversation_id != context.conversation_id:
+        raise ValueError("La conversación solicitada no corresponde al contexto activo")
+
+    organization_id = UUID(str(context.organizacion_id)) if context.organizacion_id else None
+    if organization_id is None:
+        raise ValueError("No se pudo determinar la organización de esta conversación")
+
+    channel = str(arguments.get("canal") or "").strip().lower()
+    if channel not in {"whatsapp", "correo", "llamada", "all"}:
+        raise ValueError("canal debe ser whatsapp, correo, llamada o all")
+
+    persona_id = _context_persona_id(context)
+    persona = await _resolve_persona(persona_id)
+    if not persona:
+        raise ValueError("No se encontró el contacto asociado a la conversación")
+    if _persona_org_uuid(persona) != organization_id:
+        raise ValueError("El contacto no pertenece a la organización de esta conversación")
+
+    email = lead_tools._contact_email_value(persona)
+    raw_phone = lead_tools._contact_phone_value(persona)
+    phone = raw_phone.strip() if isinstance(raw_phone, str) else None
+    if not phone or not re.fullmatch(r"\+[0-9]{7,15}", phone):
+        phone = None
+
+    contact_id = None
+    try:
+        contact_id = UUID(str(persona_id)) if persona_id else None
+    except (TypeError, ValueError):
+        contact_id = None
+
+    repo = CRMRepository()
+    prospect = (
+        await repo.worker_find_prospecto_by_contacto(
+            contacto_id=contact_id,
+            organizacion_id=organization_id,
+        )
+        if contact_id
+        else None
+    )
+    prospect_id = None
+    if isinstance(prospect, dict) and prospect.get("id"):
+        try:
+            prospect_id = UUID(str(prospect["id"]))
+        except (TypeError, ValueError):
+            prospect_id = None
+
+    use_email = channel in {"correo", "all"}
+    use_phone = channel in {"whatsapp", "llamada", "all"}
+    email_target = email if use_email else None
+    phone_target = phone if use_phone else None
+    if not prospect_id and not email_target and not phone_target:
+        raise ValueError("No hay correo o teléfono válido para registrar la exclusión")
+
+    existing = await repo.worker_find_active_contact_suppression(
+        organizacion_id=organization_id,
+        canal=channel,
+        prospecto_id=prospect_id,
+        email=email_target,
+        phone_e164=phone_target,
+    )
+    if existing:
+        return {
+            "status": "already_active",
+            "canal": channel,
+            "suppression_id": existing.get("id"),
+        }
+
+    suppression = await repo.worker_create_contact_suppression(
+        payload={
+            "organizacion_id": str(organization_id),
+            "canal": channel,
+            "prospecto_id": str(prospect_id) if prospect_id else None,
+            "email": email_target,
+            "phone_e164": phone_target,
+            "motivo": str(arguments.get("reason") or "").strip() or "solicitud_de_baja",
+            "origen": "whatsapp_tool",
+            "activo": True,
+            "metadata": {"conversation_id": conversation_id},
+        }
+    )
+    return {
+        "status": "ok",
+        "canal": channel,
+        "suppression_id": suppression.get("id"),
+    }
 
 
 def _clone_template() -> dict[str, Any]:

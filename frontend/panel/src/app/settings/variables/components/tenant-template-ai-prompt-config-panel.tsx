@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 
 export type TemplateAiPromptConfig = {
   organizacion_id: string
   canal: "whatsapp" | "correo"
-  prompt_id: string
-  prompt_version: string
+  instrucciones: string
+  modelo: string
+  version_app: number
   activo: boolean
   actualizado_en?: string | null
 }
@@ -31,7 +33,7 @@ export function TenantTemplateAiPromptConfigPanel({ initialItems }: Props) {
   const [saving, setSaving] = useState<string | null>(null)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
 
-  const update = (canal: TemplateAiPromptConfig["canal"], field: "prompt_id" | "prompt_version" | "activo", value: string | boolean) => {
+  const update = (canal: TemplateAiPromptConfig["canal"], field: "instrucciones" | "modelo" | "activo", value: string | boolean) => {
     setItems((current) => current.map((item) => (item.canal === canal ? { ...item, [field]: value } : item)))
   }
 
@@ -60,7 +62,7 @@ export function TenantTemplateAiPromptConfigPanel({ initialItems }: Props) {
       <CardHeader>
         <CardTitle>Asistente IA para plantillas</CardTitle>
         <CardDescription>
-          Configura los prompts publicados en OpenAI que utilizarán todas las organizaciones al crear plantillas de WhatsApp y correo.
+          Administra en Talia las instrucciones y el modelo que utilizarán todas las organizaciones al crear borradores de plantillas.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -74,15 +76,29 @@ export function TenantTemplateAiPromptConfigPanel({ initialItems }: Props) {
               <div key={canal} className="space-y-4 rounded-lg border p-4">
                 <div>
                   <h3 className="font-medium">Plantillas de {label}</h3>
-                  <p className="text-sm text-muted-foreground">Identificador y versión del prompt de OpenAI.</p>
+                  <p className="text-sm text-muted-foreground">Versión local {item.version_app}. Los cambios quedan registrados en Talia.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor={`template-ai-${canal}-prompt-id`}>Prompt ID</Label>
-                  <Input id={`template-ai-${canal}-prompt-id`} value={item.prompt_id} onChange={(event) => update(canal, "prompt_id", event.target.value)} />
+                  <Label htmlFor={`template-ai-${canal}-model`}>Modelo</Label>
+                  <Input
+                    id={`template-ai-${canal}-model`}
+                    value={item.modelo}
+                    onChange={(event) => update(canal, "modelo", event.target.value)}
+                    maxLength={100}
+                  />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor={`template-ai-${canal}-prompt-version`}>Versión</Label>
-                  <Input id={`template-ai-${canal}-prompt-version`} value={item.prompt_version} onChange={(event) => update(canal, "prompt_version", event.target.value)} />
+                  <Label htmlFor={`template-ai-${canal}-instructions`}>Instrucciones</Label>
+                  <Textarea
+                    id={`template-ai-${canal}-instructions`}
+                    value={item.instrucciones}
+                    onChange={(event) => update(canal, "instrucciones", event.target.value)}
+                    rows={18}
+                    maxLength={30_000}
+                    className="max-h-[28rem] min-h-64 resize-y font-mono text-xs leading-5"
+                    placeholder="Escribe las instrucciones para generar este tipo de plantilla. Usa {{instruccion_usuario}}, {{contexto_empresa}} y las demás variables disponibles."
+                  />
+                  <p className="text-xs text-muted-foreground">Las variables entre llaves dobles se sustituyen con datos validados por Talia.</p>
                 </div>
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={item.activo} onChange={(event) => update(canal, "activo", event.target.checked)} />

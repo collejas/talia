@@ -126,8 +126,9 @@ class ProspeccionTemplateAiPromptConfig(BaseModel):
 
     organizacion_id: UUID
     canal: Literal["whatsapp", "correo"]
-    prompt_id: str = Field(..., min_length=1, max_length=255)
-    prompt_version: str = Field(..., min_length=1, max_length=100)
+    instrucciones: str = Field(..., min_length=0, max_length=30_000)
+    modelo: str = Field(..., min_length=3, max_length=100, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
+    version_app: int = Field(..., ge=1)
     activo: bool
     actualizado_por: UUID | None = None
     actualizado_en: datetime | None = None
@@ -140,8 +141,8 @@ class ProspeccionTemplateAiPromptConfigResponse(BaseModel):
 class ProspeccionTemplateAiPromptConfigUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    prompt_id: str = Field(..., min_length=1, max_length=255)
-    prompt_version: str = Field(..., min_length=1, max_length=100)
+    instrucciones: str = Field(..., min_length=100, max_length=30_000)
+    modelo: str = Field(..., min_length=3, max_length=100, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
     activo: bool = True
 
 
@@ -1222,8 +1223,9 @@ async def get_prospeccion_template_ai_prompts(
             row = {
                 "organizacion_id": MASTER_TENANT_ID,
                 "canal": channel,
-                "prompt_id": "pendiente-configurar",
-                "prompt_version": "pendiente",
+                "instrucciones": "",
+                "modelo": "gpt-5.1-2025-11-13",
+                "version_app": 1,
                 "activo": False,
             }
         items.append(ProspeccionTemplateAiPromptConfig.model_validate(row))
@@ -1243,16 +1245,27 @@ async def update_prospeccion_template_ai_prompt(
 ) -> ProspeccionTemplateAiPromptConfig:
     await require_permission(user_token, "settings.manage")
     _require_master_tenant(context)
-    prompt_id = payload.prompt_id.strip()
-    prompt_version = payload.prompt_version.strip()
-    if not prompt_id or not prompt_version:
-        raise HTTPException(status_code=422, detail="prompt_id_and_version_required")
     try:
+        current_rows = await platform_repo.list_prospeccion_template_ai_prompt_configs(
+            organizacion_id=MASTER_TENANT_ID,
+        )
+        current = next((row for row in current_rows if row.get("canal") == canal), None)
+        instructions = payload.instrucciones.strip()
+        model = payload.modelo.strip()
+        version_app = int((current or {}).get("version_app") or 1)
+        if current and (
+            str(current.get("instrucciones") or "").strip() != instructions
+            or str(current.get("modelo") or "").strip() != model
+        ):
+            version_app += 1
         row = await platform_repo.upsert_prospeccion_template_ai_prompt_config(
             organizacion_id=MASTER_TENANT_ID,
             canal=canal,
-            prompt_id=prompt_id,
-            prompt_version=prompt_version,
+            instrucciones=instructions,
+            modelo=model,
+            version_app=version_app,
+            legacy_prompt_id=str((current or {}).get("prompt_id") or f"local:prospeccion_template_ai:{canal}"),
+            legacy_prompt_version=str((current or {}).get("prompt_version") or "1"),
             activo=payload.activo,
             actualizado_por=context.user_id,
         )

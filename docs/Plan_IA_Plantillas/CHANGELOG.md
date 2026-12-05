@@ -6,11 +6,21 @@ Este archivo registra los avances, decisiones y cambios relevantes del plan docu
 
 ## Estado actual
 
-**Fase:** Configuración central de prompts
+**Fase:** Migración de prompts a Talia
 
-**Estado:** Migración aplicada e integración inicial en curso
+**Estado:** Migración de Supabase aplicada; despliegue de backend y panel pendiente
 
-**Última actualización:** 2026-09-04
+**Última actualización:** 2026-12-05
+
+## 2026-12-05 — Prompts locales en Talia
+
+- Correo y WhatsApp para generación de plantillas usan instrucciones y modelo guardados en la configuración central de Talia. La solicitud usa Responses API sin objetos `pmpt_`.
+- La pantalla del tenant maestro permite editar instrucciones y modelo; el backend incrementa la versión local cuando cambia cualquiera de ellos.
+- Se aplicó con MCP la migración `20281003_000000_migrate_prospeccion_ai_prompts_to_talia.sql`. Se verificaron dos configuraciones activas, versión local `1`, modelo `gpt-5.1-2025-11-13` y las instrucciones iniciales de ambos canales.
+- Los IDs y versiones publicados anteriores se mantienen en la configuración para referencia histórica y no se usan al generar.
+- WhatsApp de prospección usa perfiles locales por organización. Si no encuentra un perfil, registra `whatsapp.prospeccion_local_profile_missing` y no intenta llamar un prompt guardado de OpenAI.
+- Se recuperaron los perfiles de atención de Pui-Geoactiv v11 y Sinergia Lidera v9 desde respuestas históricas coincidentes; no se hizo una nueva generación para esos perfiles.
+- El código está pendiente de despliegue. La igualdad de los prompts iniciales de plantillas con los objetos publicados retirados no se pudo verificar; 5CC v4 y Gran Peñón v38 siguen marcados como reconstruidos.
 
 ## 2026-09-04 — Reapertura por versión, publicación y eliminación segura
 

@@ -2677,11 +2677,11 @@ function TenantWhatsAppProspeccionSettingsForm({
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="whatsapp_prospeccion_prompt_id">Prompt ID de prospección</Label>
+            <Label htmlFor="whatsapp_prospeccion_prompt_id">Clave del perfil local de prospección</Label>
             <Input
               id="whatsapp_prospeccion_prompt_id"
               name="whatsapp_prospeccion_prompt_id"
-              placeholder="pmpt_..."
+              placeholder="pmpt_... (clave histórica del perfil local)"
               defaultValue={initialValues.whatsapp_prospeccion_prompt_id ?? ""}
               spellCheck={false}
             />
@@ -2690,7 +2690,7 @@ function TenantWhatsAppProspeccionSettingsForm({
             </p>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="whatsapp_prospeccion_prompt_version">Prompt version</Label>
+            <Label htmlFor="whatsapp_prospeccion_prompt_version">Versión del perfil local</Label>
             <Input
               id="whatsapp_prospeccion_prompt_version"
               name="whatsapp_prospeccion_prompt_version"
@@ -2707,7 +2707,7 @@ function TenantWhatsAppProspeccionSettingsForm({
           <div className="space-y-1">
             <p className="text-sm font-medium">Seguimiento automático de campañas</p>
             <p className="text-xs text-muted-foreground">
-              Estos valores aplican a conversaciones de <code>prospeccion</code> y <code>publicidad_whatsapp</code>. No modifican WhatsApp de atención.
+              Estos valores seleccionan el archivo local de instrucciones y herramientas para conversaciones de <code>prospeccion</code> y <code>publicidad_whatsapp</code>. No se envían a OpenAI como un prompt publicado ni modifican WhatsApp de atención.
             </p>
           </div>
           <div className="flex items-start gap-3">
