@@ -22530,16 +22530,55 @@ async def pipeline_update_opportunity(
         exclude_none=True,
         exclude={"expected_etapa_id", "motivo", "fuente"},
     )
+    target_stage_row: dict[str, Any] | None = None
+    moving_backward = False
+    if payload.etapa_id and current_stage and payload.etapa_id != current_stage:
+        try:
+            pipeline_stages = await repo.list_pipelines(organizacion_id=organizacion_id)
+        except CRMRepositoryError as exc:
+            raise HTTPException(status_code=502, detail="pipeline_stages_unavailable") from exc
+        target_stage_row = next(
+            (stage for stage in pipeline_stages if _safe_uuid(stage.get("id")) == payload.etapa_id),
+            None,
+        )
+        current_stage_data = current.get("etapa") if isinstance(current.get("etapa"), dict) else {}
+        current_stage_row = next(
+            (stage for stage in pipeline_stages if _safe_uuid(stage.get("id")) == current_stage),
+            current_stage_data,
+        )
+        if target_stage_row is None:
+            raise HTTPException(status_code=404, detail="pipeline_stage_not_found")
+        moving_backward = int(target_stage_row.get("orden") or 0) < int(current_stage_row.get("orden") or 0)
+        if moving_backward:
+            if not usuario_id:
+                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="auth_required")
+            try:
+                is_admin = await repo.user_has_role(usuario_id=usuario_id, role_code="admin")
+                is_owner = await repo.user_has_role(usuario_id=usuario_id, role_code="owner")
+                has_backward_permission = await repo.user_has_permission(
+                    organizacion_id=organizacion_id,
+                    usuario_id=usuario_id,
+                    codigo="pipeline.stage.move_backward",
+                )
+            except CRMRepositoryError as exc:
+                raise HTTPException(status_code=502, detail="permission_check_failed") from exc
+            if not (is_admin or is_owner or has_backward_permission):
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="forbidden")
     target_stage_is_won = await _pipeline_stage_is_won(
         repo=repo,
         organizacion_id=organizacion_id,
         etapa_id=payload.etapa_id or current_stage,
     )
     current_stage_data = current.get("etapa")
-    current_stage_is_won = (
-        isinstance(current_stage_data, dict)
-        and _clean_text(current_stage_data.get("categoria")).lower() == "ganada"
+    current_stage_category = (
+        (_clean_text(current_stage_data.get("categoria")) or "").lower()
+        if isinstance(current_stage_data, dict)
+        else ""
     )
+    current_stage_is_won = (
+        current_stage_category == "ganada"
+    )
+    current_stage_is_terminal = current_stage_category in {"ganada", "perdida", "cerrada"}
     target_is_won = target_stage_is_won or (_clean_text(payload.estado) or "").lower() == "ganada"
     if target_is_won and not current_stage_is_won:
         await _validate_opportunity_won_requirements(
@@ -22558,6 +22597,11 @@ async def pipeline_update_opportunity(
             )
         update_body.setdefault("estado", "ganada")
         update_body.setdefault("cerrado_en", datetime.now(timezone.utc).isoformat())
+    target_stage_category = (_clean_text(target_stage_row.get("categoria")) or "").lower() if target_stage_row else ""
+    if moving_backward and current_stage_is_terminal and target_stage_category not in {"ganada", "perdida", "cerrada"}:
+        update_body["estado"] = "abierta"
+        update_body["motivo_perdida"] = ""
+        update_body["cerrado_en"] = None
     current_metadata = _ensure_dict(current.get("metadata"), default={})
     previous_booking_id = _extract_demo_booking_id(current_metadata)
     merged_metadata = current_metadata

@@ -331,6 +331,10 @@ export function EmbudoBoardClient({
     (value) => value === "0002" || value === "supervisor" || value.includes("supervisor"),
   );
   const isPrivilegedRole = isAdminRole || isSupervisorRole;
+  const canMoveBackward =
+    isAdminRole ||
+    permissionContext.es_owner ||
+    permissionContext.permisos.some((permission) => permission.toLowerCase() === "pipeline.stage.move_backward");
   const isAgenteRole = normalizedRoles.some(
     (value) =>
       value === "0003" ||
@@ -1438,14 +1442,6 @@ export function EmbudoBoardClient({
 
     const sourceStage = stages.find((item) => item.id === stageInfo.stage.id) ?? stageInfo.stage;
 
-    if (sourceStage.orden != null && sourceStage.orden < 2) {
-      setDragMessage("Solo puedes arrastrar leads a partir de la etapa Datos completos.");
-      setActiveDragId(null);
-      setActiveDragCard(null);
-      setActiveDragStage(null);
-      return;
-    }
-
     setDragMessage(null);
     setActiveDragId(cardId);
     setActiveDragCard(stageInfo.card);
@@ -1478,13 +1474,11 @@ export function EmbudoBoardClient({
       handleDragCancel();
       return;
     }
-    const orderedDraggableStages = sortStages(stages).filter(
-      (stage) => (stage.orden ?? Number.MAX_SAFE_INTEGER) >= 2,
-    );
-    const currentStageIndex = orderedDraggableStages.findIndex(
+    const orderedStages = sortStages(stages);
+    const currentStageIndex = orderedStages.findIndex(
       (stage) => stage.id === activeDragStage.id,
     );
-    const destinationStageIndex = orderedDraggableStages.findIndex(
+    const destinationStageIndex = orderedStages.findIndex(
       (stage) => stage.id === destinationStage.id,
     );
     if (currentStageIndex === -1 || destinationStageIndex === -1) {
@@ -1492,24 +1486,9 @@ export function EmbudoBoardClient({
       handleDragCancel();
       return;
     }
-    if (destinationStageIndex <= currentStageIndex) {
-      setDragMessage("Solo puedes mover la tarjeta hacia adelante en el embudo.");
-      handleDragCancel();
-      return;
-    }
-    if (destinationStage.orden != null && destinationStage.orden < 2) {
-      setDragMessage("No puedes mover leads a etapas anteriores a Datos completos.");
-      handleDragCancel();
-      return;
-    }
-    const destinationRequirements = getStageRequirements(destinationStage);
-    if (destinationRequirements.length > 0 && !matchesStageCode(normalizeStageCode(destinationStage), DEMO_STAGE_CODE)) {
-      openProgressionDialog({
-        card: activeDragCard,
-        originStage: activeDragStage,
-        destinationStage,
-        pathStages: [destinationStage],
-      });
+    const movingForward = destinationStageIndex > currentStageIndex;
+    if (!movingForward && !canMoveBackward) {
+      setDragMessage("Solo un supervisor o un nivel superior puede mover oportunidades a etapas anteriores.");
       handleDragCancel();
       return;
     }
@@ -1519,41 +1498,55 @@ export function EmbudoBoardClient({
     }
 
     const destinationCode = normalizeStageCode(destinationStage);
-    const skipStageRequirementCheck = matchesStageCode(destinationCode, DEMO_STAGE_CODE);
-    const missingStageRequirement = skipStageRequirementCheck
-      ? null
-      : getMissingStageRequirement(destinationStage, activeDragCard);
-    if (missingStageRequirement) {
-      setDragMessage(
-        `Completa el campo “${missingStageRequirement}” en la sección ${destinationStage.nombre} antes de avanzar.`,
-      );
-      handleDragCancel();
-      return;
-    }
-
-    if (destinationCode === "cerrado_ganado") {
-      const acceptedCheck = await ensureLeadHasAcceptedQuote(activeDragCard.oportunidadId);
-      if (!acceptedCheck.ok) {
-        setDragMessage(acceptedCheck.error ?? "No se pudo verificar las cotizaciones del lead.");
+    if (movingForward) {
+      const destinationRequirements = getStageRequirements(destinationStage);
+      if (destinationRequirements.length > 0 && !matchesStageCode(destinationCode, DEMO_STAGE_CODE)) {
+        openProgressionDialog({
+          card: activeDragCard,
+          originStage: activeDragStage,
+          destinationStage,
+          pathStages: [destinationStage],
+        });
         handleDragCancel();
         return;
       }
-      if (!acceptedCheck.accepted) {
-        setDragMessage("Necesitas una cotización aceptada antes de marcar el lead como ganado.");
+
+      const skipStageRequirementCheck = matchesStageCode(destinationCode, DEMO_STAGE_CODE);
+      const missingStageRequirement = skipStageRequirementCheck
+        ? null
+        : getMissingStageRequirement(destinationStage, activeDragCard);
+      if (missingStageRequirement) {
+        setDragMessage(
+          `Completa el campo “${missingStageRequirement}” en la sección ${destinationStage.nombre} antes de avanzar.`,
+        );
         handleDragCancel();
         return;
       }
-    }
 
-    const movingToDemo = matchesStageCode(normalizeStageCode(destinationStage), DEMO_STAGE_CODE);
-    if (movingToDemo) {
-      openScheduleDialog({
-        card: activeDragCard,
-        originStage: activeDragStage,
-        destinationStage,
-      });
-      handleDragCancel();
-      return;
+      if (destinationCode === "cerrado_ganado") {
+        const acceptedCheck = await ensureLeadHasAcceptedQuote(activeDragCard.oportunidadId);
+        if (!acceptedCheck.ok) {
+          setDragMessage(acceptedCheck.error ?? "No se pudo verificar las cotizaciones del lead.");
+          handleDragCancel();
+          return;
+        }
+        if (!acceptedCheck.accepted) {
+          setDragMessage("Necesitas una cotización aceptada antes de marcar el lead como ganado.");
+          handleDragCancel();
+          return;
+        }
+      }
+
+      const movingToDemo = matchesStageCode(destinationCode, DEMO_STAGE_CODE);
+      if (movingToDemo) {
+        openScheduleDialog({
+          card: activeDragCard,
+          originStage: activeDragStage,
+          destinationStage,
+        });
+        handleDragCancel();
+        return;
+      }
     }
 
     setMovePending(true);
@@ -1562,7 +1555,12 @@ export function EmbudoBoardClient({
       etapaDestino: destinationStage.id,
       fuente: "humano",
       expectedEtapa: activeDragStage.id,
-      estado: resolveStageTerminalEstado(destinationStage),
+      estado: movingForward
+        ? resolveStageTerminalEstado(destinationStage)
+        : resolveStageTerminalEstado(activeDragStage)
+          ? "abierta"
+          : undefined,
+      motivoPerdida: !movingForward && resolveStageTerminalEstado(activeDragStage) === "perdida" ? "" : undefined,
     });
     setMovePending(false);
 
@@ -1930,15 +1928,15 @@ export function EmbudoBoardClient({
                   onCardClick={(card) => handleCardClick(stage, card)}
                   onAddLead={() => handleAddLead(stage)}
                   droppableId={stage.id}
-                  canDrop={(stage.orden ?? Number.MAX_SAFE_INTEGER) >= 2}
-                  dropDisabled={(stage.orden ?? Number.MAX_SAFE_INTEGER) < 2}
+                  canDrop={canMoveBackward || (stage.orden ?? Number.MAX_SAFE_INTEGER) >= 2}
+                  dropDisabled={!canMoveBackward && (stage.orden ?? Number.MAX_SAFE_INTEGER) < 2}
                   renderCard={(card) => (
                     <DraggableCard
                       key={card.oportunidadId}
                       card={card}
                       onClick={() => handleCardClick(stage, card)}
                       stageId={stage.id}
-                      dragDisabled={(stage.orden ?? Number.MAX_SAFE_INTEGER) < 2}
+                      dragDisabled={!canMoveBackward && (stage.orden ?? Number.MAX_SAFE_INTEGER) < 2}
                     />
                   )}
                 />
