@@ -42,6 +42,7 @@ WHERE lower(trim(role.nombre)) IN (
     'gerente_comercial',
     'admin_operativo',
     'admin',
+    'administracion',
     'owner'
 )
 ON CONFLICT (organizacion_id, rol_id, permiso_id) DO NOTHING;
