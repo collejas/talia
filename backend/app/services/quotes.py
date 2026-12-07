@@ -888,6 +888,12 @@ def _build_modern_quote_html(
     taxes = _format_currency(context.impuestos, context.moneda, include_currency_code=False)
     total = _format_currency(_resolve_total(context), context.moneda, include_currency_code=False)
     document_title = "Propuesta inmobiliaria" if context.is_property_proposal else "Cotización"
+    subtotal_label = "Precio acordado" if context.is_property_proposal else "Subtotal"
+    tax_summary_row = (
+        ""
+        if context.is_property_proposal
+        else f'<div class="summary-row"><span>IVA</span><strong>{html_escape(taxes)}</strong></div>'
+    )
     folio_label = "Propuesta Folio" if context.is_property_proposal else "Cotización Folio"
     project_label = "Desarrollo y unidad" if context.is_property_proposal else "Proyecto"
     conditions_title = "Condiciones de reserva" if context.is_property_proposal else "Condiciones comerciales"
@@ -1007,8 +1013,8 @@ def _build_modern_quote_html(
               <div class="section" style="margin-top:0;">
                 <div class="summary-box">
                   <p class="box-title">Resumen financiero</p>
-                  <div class="summary-row"><span>Subtotal</span><strong>{html_escape(subtotal)}</strong></div>
-                  <div class="summary-row"><span>IVA</span><strong>{html_escape(taxes)}</strong></div>
+                  <div class="summary-row"><span>{html_escape(subtotal_label)}</span><strong>{html_escape(subtotal)}</strong></div>
+                  {tax_summary_row}
                   <div class="summary-row summary-total"><span>Total</span><strong>{html_escape(total)}</strong></div>
                 </div>
               </div>

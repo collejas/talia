@@ -10676,7 +10676,9 @@ def _round_currency_decimal(value: Decimal) -> Decimal:
     return value.quantize(CURRENCY_QUANTUM, rounding=ROUND_HALF_UP)
 
 
-def _quote_totals_from_items(items: list[dict[str, Any]]) -> dict[str, float] | None:
+def _quote_totals_from_items(
+    items: list[dict[str, Any]], *, include_tax: bool = True
+) -> dict[str, float] | None:
     subtotals: list[Decimal] = []
     for item in items:
         total_value = _decimal_from_value(item.get("total"))
@@ -10693,7 +10695,11 @@ def _quote_totals_from_items(items: list[dict[str, Any]]) -> dict[str, float] | 
         return None
     subtotal_sum = sum(subtotals)
     subtotal_amount = _round_currency_decimal(subtotal_sum)
-    impuestos_amount = _round_currency_decimal(subtotal_sum * QUOTE_DEFAULT_TAX_RATE)
+    impuestos_amount = (
+        _round_currency_decimal(subtotal_sum * QUOTE_DEFAULT_TAX_RATE)
+        if include_tax
+        else Decimal("0")
+    )
     total_amount = _round_currency_decimal(subtotal_amount + impuestos_amount)
     return {
         "subtotal": float(subtotal_amount),
@@ -11078,13 +11084,15 @@ def _quote_from_row(row: dict[str, Any]) -> LeadQuote:
     )
 
 
-def _quote_payload_from_body(payload: LeadQuoteCreatePayload) -> dict[str, Any]:
+def _quote_payload_from_body(
+    payload: LeadQuoteCreatePayload, *, include_tax: bool = True
+) -> dict[str, Any]:
     body = payload.model_dump(exclude_none=True)
     if "items" in body:
         items = _normalize_quote_items(body.get("items"))
         if items:
             body["items"] = items
-            totals = _quote_totals_from_items(items)
+            totals = _quote_totals_from_items(items, include_tax=include_tax)
             if totals:
                 body.update(totals)
         else:
@@ -37009,7 +37017,8 @@ async def create_lead_quote(
         or cuenta.get("nombre")
         or "Oportunidad sin nombre"
     )
-    body = _quote_payload_from_body(payload)
+    include_tax = commercial_domain != "propiedades"
+    body = _quote_payload_from_body(payload, include_tax=include_tax)
     metadata = _quote_metadata_from_payload(body)
     currency = (body.get("moneda") or "MXN").upper()
     normalized_items = await _resolve_authorized_quote_price_lists(
@@ -37022,11 +37031,15 @@ async def create_lead_quote(
         raise HTTPException(status_code=400, detail="quote_items_required")
     body["items"] = normalized_items
     repo_items = _quote_items_to_repository_payload(body.pop("items", None))
-    totals = _quote_totals_from_items(normalized_items)
+    totals = _quote_totals_from_items(normalized_items, include_tax=include_tax)
     if totals:
         body["subtotal"] = totals["subtotal"]
         body["impuestos"] = totals["impuestos"]
         body["total"] = totals["total"]
+        metadata.update(
+            subtotal=totals["subtotal"],
+            impuestos=totals["impuestos"],
+        )
     conceptos_context = body.get("conceptos") or _concepts_from_items(normalized_items)
     project_description = _clean_text(body.get("descripcion")) or None
     vendor_context, mail_settings = await _resolve_quote_sender_runtime(
@@ -37211,7 +37224,8 @@ async def preview_lead_quote_pdf(
     if not normalized_items:
         raise HTTPException(status_code=400, detail="quote_items_required")
     base_payload.items = [LeadQuoteItemPayload.model_validate(item) for item in normalized_items]
-    totals = _quote_totals_from_items(normalized_items)
+    include_tax = opportunity_row.get("dominio_comercial") != "propiedades"
+    totals = _quote_totals_from_items(normalized_items, include_tax=include_tax)
     if totals:
         base_payload.subtotal = totals["subtotal"]
         base_payload.impuestos = totals["impuestos"]
@@ -37428,7 +37442,8 @@ async def send_lead_quote(
     if not normalized_items:
         raise HTTPException(status_code=400, detail="quote_items_required")
     base_payload.items = [LeadQuoteItemPayload.model_validate(item) for item in normalized_items]
-    totals = _quote_totals_from_items(normalized_items)
+    include_tax = oportunidad_row.get("dominio_comercial") != "propiedades"
+    totals = _quote_totals_from_items(normalized_items, include_tax=include_tax)
     if totals:
         base_payload.subtotal = totals["subtotal"]
         base_payload.impuestos = totals["impuestos"]
@@ -37556,7 +37571,7 @@ async def send_lead_quote(
     except StorageError as exc:
         raise HTTPException(status_code=502, detail="quote_upload_failed") from exc
 
-    create_payload = _quote_payload_from_body(base_payload)
+    create_payload = _quote_payload_from_body(base_payload, include_tax=include_tax)
     create_payload["pdf_url"] = upload["url"]
     create_payload["pdf_path"] = upload["path"]
     create_payload["folio"] = quote_folio

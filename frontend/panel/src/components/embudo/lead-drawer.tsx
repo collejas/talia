@@ -1122,7 +1122,22 @@ export function LeadDrawer({
   const [propertyProposalContext, setPropertyProposalContext] = useState<PropertyProposalContext | null>(null);
   const [propertyProposalLoading, setPropertyProposalLoading] = useState(false);
   const [propertyProposalError, setPropertyProposalError] = useState<string | null>(null);
-  const computedQuoteTotals = useMemo(() => computeQuoteTotals(quoteItems), [quoteItems]);
+  const propertyContextMatchesCard = propertyProposalContext?.oportunidad?.id === card?.oportunidadId;
+  const isPropertyOpportunity = Boolean(
+    card?.dominioComercial === "propiedades"
+      || (
+        propertyContextMatchesCard
+        && (
+          propertyProposalContext?.dominio_comercial === "propiedades"
+          || propertyProposalContext?.operation
+          || propertyProposalContext?.unit
+        )
+      ),
+  );
+  const computedQuoteTotals = useMemo(
+    () => computeQuoteTotals(quoteItems, !isPropertyOpportunity),
+    [isPropertyOpportunity, quoteItems],
+  );
   const [catalogState, setCatalogState] = useState<CatalogItemsState>({ status: "idle", items: [] });
   const [catalogSearch, setCatalogSearch] = useState("");
   const [quoteCatalogPickerOpen, setQuoteCatalogPickerOpen] = useState(false);
@@ -2902,18 +2917,6 @@ export function LeadDrawer({
   };
 
   const quoteSummaryCurrency = (quoteMoneda || card?.moneda || "MXN").trim().toUpperCase();
-  const propertyContextMatchesCard = propertyProposalContext?.oportunidad?.id === card?.oportunidadId;
-  const isPropertyOpportunity = Boolean(
-    card?.dominioComercial === "propiedades"
-      || (
-        propertyContextMatchesCard
-        && (
-          propertyProposalContext?.dominio_comercial === "propiedades"
-          || propertyProposalContext?.operation
-          || propertyProposalContext?.unit
-        )
-      ),
-  );
   const commercialDomainPending = Boolean(
     card
       && !card.dominioComercial
@@ -3018,8 +3021,10 @@ export function LeadDrawer({
 
   const buildQuoteBasePayload = useCallback((folioOverride?: string | null) => {
     const subtotalValue = computedQuoteTotals?.subtotal ?? parseNumberInput(quoteSubtotal);
-    const taxValue = computedQuoteTotals?.taxes ?? parseNumberInput(quoteImpuestos);
-    const totalValue = computedQuoteTotals?.total ?? parseNumberInput(quoteTotal);
+    const taxValue = isPropertyOpportunity ? 0 : computedQuoteTotals?.taxes ?? parseNumberInput(quoteImpuestos);
+    const totalValue = isPropertyOpportunity
+      ? subtotalValue
+      : computedQuoteTotals?.total ?? parseNumberInput(quoteTotal);
     const itemsPayload: Array<Record<string, unknown>> = buildQuoteItemsPayload(quoteItems).map((item) => ({
       ...item,
       ...(isPropertyOpportunity && propertyProposalContext?.unit
@@ -5734,7 +5739,7 @@ export function LeadDrawer({
                       </div>
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-sm">
-                          <span className="text-muted-foreground">Subtotal</span>
+                          <span className="text-muted-foreground">{isPropertyOpportunity ? "Precio acordado" : "Subtotal"}</span>
                           <Input
                             value={quoteSubtotal}
                             onChange={(event) => setQuoteSubtotal(event.target.value)}
@@ -5743,16 +5748,18 @@ export function LeadDrawer({
                             className={`${quoteCompactInputClass} w-[108px] text-right`}
                           />
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-sm">
-                          <span className="text-muted-foreground">IVA 16%</span>
-                          <Input
-                            value={quoteImpuestos}
-                            onChange={(event) => setQuoteImpuestos(event.target.value)}
-                            disabled={quotePending}
-                            placeholder="0.00"
-                            className={`${quoteCompactInputClass} w-[108px] text-right`}
-                          />
-                        </div>
+                        {!isPropertyOpportunity ? (
+                          <div className="flex items-center justify-between gap-2 text-sm">
+                            <span className="text-muted-foreground">IVA 16%</span>
+                            <Input
+                              value={quoteImpuestos}
+                              onChange={(event) => setQuoteImpuestos(event.target.value)}
+                              disabled={quotePending}
+                              placeholder="0.00"
+                              className={`${quoteCompactInputClass} w-[108px] text-right`}
+                            />
+                          </div>
+                        ) : null}
                         <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-2 text-base font-semibold">
                           <span className="text-foreground">Total</span>
                           <Input
@@ -5766,17 +5773,19 @@ export function LeadDrawer({
                       </div>
                       <div className="space-y-1.5 rounded-md bg-background/70 p-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-muted-foreground">Subtotal calculado</span>
+                          <span className="text-muted-foreground">{isPropertyOpportunity ? "Precio de la unidad" : "Subtotal calculado"}</span>
                           <span className="font-medium text-foreground">
                             {formatQuoteCurrency(quoteSummarySubtotal, quoteSummaryCurrency)}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-muted-foreground">IVA calculado</span>
-                          <span className="font-medium text-foreground">
-                            {formatQuoteCurrency(quoteSummaryTaxes, quoteSummaryCurrency)}
-                          </span>
-                        </div>
+                        {!isPropertyOpportunity ? (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">IVA calculado</span>
+                            <span className="font-medium text-foreground">
+                              {formatQuoteCurrency(quoteSummaryTaxes, quoteSummaryCurrency)}
+                            </span>
+                          </div>
+                        ) : null}
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-muted-foreground">Total calculado</span>
                           <span className="font-semibold text-foreground">
@@ -7503,7 +7512,7 @@ function computeQuoteItemTotal(form: QuoteItemForm): number | null {
   return Number(total.toFixed(2));
 }
 
-function computeQuoteTotals(forms: QuoteItemForm[]): QuoteTotalsSummary | null {
+function computeQuoteTotals(forms: QuoteItemForm[], includeTax = true): QuoteTotalsSummary | null {
   const parsedTotals = forms
     .map((form) => computeQuoteItemTotal(form))
     .filter((value): value is number => value != null);
@@ -7512,7 +7521,7 @@ function computeQuoteTotals(forms: QuoteItemForm[]): QuoteTotalsSummary | null {
   }
   const subtotal = parsedTotals.reduce((acc, value) => acc + value, 0);
   const roundedSubtotal = Number(subtotal.toFixed(2));
-  const taxes = Number((roundedSubtotal * QUOTE_TAX_RATE).toFixed(2));
+  const taxes = includeTax ? Number((roundedSubtotal * QUOTE_TAX_RATE).toFixed(2)) : 0;
   const total = Number((roundedSubtotal + taxes).toFixed(2));
   return {
     subtotal: roundedSubtotal,

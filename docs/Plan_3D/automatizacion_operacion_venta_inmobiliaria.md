@@ -17,6 +17,11 @@ La automatización debe conservar la diferencia entre:
 
 La cotización se crea automáticamente cuando corresponde, pero el usuario no
 debe tener que navegar a la vista de Cotizaciones para iniciar la operación.
+Si se trata de una oportunidad de propiedades abierta desde Embudo o Inbox, la
+cotización se presenta como propuesta inmobiliaria y no agrega IVA: su total
+corresponde al precio final acordado de la unidad. El importe de apartado se
+mantiene separado. Las reglas del cotizador de productos y servicios no aplican
+a este flujo. Ver [Propuesta inmobiliaria desde una oportunidad](./propuesta_inmobiliaria_constructor.md).
 
 ## Decisión funcional
 

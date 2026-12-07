@@ -164,6 +164,12 @@ con las listas de precios activas configuradas por el tenant:
 
 ### 2.5 Modal de cotización desde Embudo e Inbox
 
+Esta sección aplica exclusivamente al constructor de cotizaciones de productos
+y servicios. Cuando `dominio_comercial = propiedades`, Embudo e Inbox deben usar
+**Propuesta inmobiliaria** y sus reglas independientes de precio; no aplicar
+listas ni cálculos de impuestos del cotizador general. Ver [Propuesta
+inmobiliaria desde una oportunidad](../Plan_3D/propuesta_inmobiliaria_constructor.md).
+
 Conservar el comportamiento actual de selección de productos y agregar por cada línea:
 
 - Producto obligatorio del catálogo; no se permitirán líneas manuales sin `catalog_item_id`.

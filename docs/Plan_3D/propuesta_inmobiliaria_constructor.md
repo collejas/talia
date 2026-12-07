@@ -18,7 +18,7 @@ La separación es funcional y visual, pero las propuestas deben conservar la
 compatibilidad con el ciclo comercial existente de cotización, aceptación,
 pedido, venta y cliente.
 
-## Diagnóstico actual
+## Diagnóstico del constructor genérico anterior a la separación
 
 El modal que se abre desde una oportunidad está implementado en:
 
@@ -26,12 +26,14 @@ El modal que se abre desde una oportunidad está implementado en:
 frontend/panel/src/components/embudo/lead-drawer.tsx
 ```
 
-Actualmente funciona como un constructor genérico:
+Antes de separar el flujo inmobiliario, este modal funcionaba como un
+constructor genérico de productos:
 
 - Se titula `Nueva cotización`.
 - Carga `/api/catalog/items?limit=500&solo_vendibles=true`.
 - Permite seleccionar productos, listas de precios, cantidades y descuentos.
-- Calcula subtotal, IVA y total con reglas generales.
+- Calculaba subtotal, IVA y total con reglas generales de productos. Ese cálculo
+  no debe heredarse en una propuesta inmobiliaria.
 - Genera el PDF mediante el flujo genérico de cotizaciones.
 - Envía la propuesta por correo o WhatsApp.
 - Utiliza el endpoint genérico de oportunidades:
@@ -54,8 +56,9 @@ catálogo. No existe todavía un contrato específico que cargue automáticament
   transición; la metadata no es la fuente estructural futura.
 - El endpoint de contexto es
   `GET /crm/oportunidades/{oportunidad_id}/property-context`.
-- El constructor del Embudo muestra **Propuesta inmobiliaria**, oculta el
-  selector general de productos y envía el dominio/relaciones explícitas.
+- El `LeadDrawer` compartido por Embudo e Inbox muestra **Propuesta inmobiliaria**
+  para oportunidades inmobiliarias, oculta el selector general de productos y
+  envía el dominio/relaciones explícitas.
 - El backend rechaza una cotización genérica cuando la oportunidad pertenece al
   dominio inmobiliario.
 - Se agregaron contratos especializados para creación, PDF y envío:
@@ -185,6 +188,24 @@ En estado `reservado` o `apartado`:
 Una propuesta aceptada debe conservar su precio como documento histórico. Si el
 precio cambia después de aceptarla, se debe crear una nueva versión o una nueva
 propuesta, no sobrescribir silenciosamente la anterior.
+
+### Impuestos y total de la propuesta inmobiliaria
+
+La propuesta del dominio `propiedades` no agrega IVA al precio de la unidad:
+
+- No calcular ni sumar IVA.
+- No mostrar una línea o importe de IVA en el constructor, resumen ni PDF.
+- El total de la propuesta debe ser exactamente el precio final acordado para la
+  unidad, después de cualquier descuento autorizado.
+- Si el esquema compartido requiere guardar `impuestos`, persistir `0.00`; el
+  total no debe incluir impuesto.
+- El importe de apartado es una condición/pago separado y no se suma al total de
+  la propuesta.
+
+Esta regla aplica al abrir la oportunidad desde **Embudo** o desde **Inbox**.
+El constructor de productos y servicios conserva su flujo independiente; sus
+reglas de precios e impuestos no deben ejecutarse para una oportunidad con
+`dominio_comercial = propiedades`.
 
 ## Modelo de datos aplicado
 
@@ -391,6 +412,8 @@ inmobiliaria cuando el contrato no corresponda.
 
 - Una oportunidad de productos abre `Nueva cotización`.
 - Una oportunidad inmobiliaria abre `Propuesta inmobiliaria`.
+- En propiedades, subtotal y total reflejan el precio acordado de la unidad, sin
+  IVA; no se muestra ni se suma un importe fiscal.
 - El constructor inmobiliario no carga el catálogo general como selector libre.
 - La unidad se obtiene de la operación relacionada.
 - El precio mostrado coincide con la operación y cotización.
