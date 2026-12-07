@@ -22540,7 +22540,7 @@ async def pipeline_update_opportunity(
         isinstance(current_stage_data, dict)
         and _clean_text(current_stage_data.get("categoria")).lower() == "ganada"
     )
-    target_is_won = target_stage_is_won or _clean_text(payload.estado).lower() == "ganada"
+    target_is_won = target_stage_is_won or (_clean_text(payload.estado) or "").lower() == "ganada"
     if target_is_won and not current_stage_is_won:
         await _validate_opportunity_won_requirements(
             repo=repo,
