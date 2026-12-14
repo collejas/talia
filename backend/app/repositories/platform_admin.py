@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Literal, Sequence
 from uuid import UUID
 
@@ -1082,6 +1083,111 @@ class PlatformRepository:
         )
         if not isinstance(data, list) or not data or not isinstance(data[0], dict):
             raise PlatformRepositoryError("organizacion_create_failed")
+        return data[0]
+
+    async def list_tenant_assistant_prompts(self, *, organizacion_id: UUID) -> list[dict[str, Any]]:
+        data = await self._rest(
+            "GET",
+            "/rest/v1/tenant_assistant_prompts",
+            params={
+                "select": "id,organizacion_id,canal,flujo,nombre,version_activa,activo,creado_en,actualizado_en",
+                "organizacion_id": f"eq.{organizacion_id}",
+                "activo": "eq.true",
+                "order": "canal.asc,flujo.asc",
+            },
+        )
+        if not isinstance(data, list):
+            raise PlatformRepositoryError("tenant_assistant_prompts_invalid_response")
+        return [row for row in data if isinstance(row, dict)]
+
+    async def get_tenant_assistant_prompt(
+        self, *, organizacion_id: UUID, canal: str, flujo: str
+    ) -> dict[str, Any] | None:
+        data = await self._rest(
+            "GET",
+            "/rest/v1/tenant_assistant_prompts",
+            params={
+                "select": "id,organizacion_id,canal,flujo,nombre,version_activa,activo,creado_en,actualizado_en",
+                "organizacion_id": f"eq.{organizacion_id}",
+                "canal": f"eq.{canal}",
+                "flujo": f"eq.{flujo}",
+                "activo": "eq.true",
+                "limit": "1",
+            },
+        )
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            return None
+        return data[0]
+
+    async def create_tenant_assistant_prompt(self, *, payload: dict[str, Any]) -> dict[str, Any]:
+        data = await self._rest(
+            "POST",
+            "/rest/v1/tenant_assistant_prompts",
+            json=payload,
+            prefer="return=representation",
+        )
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            raise PlatformRepositoryError("tenant_assistant_prompt_create_failed")
+        return data[0]
+
+    async def get_tenant_assistant_prompt_version(
+        self, *, prompt_id: UUID, version: int
+    ) -> dict[str, Any] | None:
+        data = await self._rest(
+            "GET",
+            "/rest/v1/tenant_assistant_prompt_versions",
+            params={
+                "select": "prompt_id,version,instrucciones,modelo,esfuerzo_razonamiento,verbosidad,formato_respuesta,almacenar_respuesta,herramientas,herramientas_habilitadas,creado_en,creado_por",
+                "prompt_id": f"eq.{prompt_id}",
+                "version": f"eq.{version}",
+                "limit": "1",
+            },
+        )
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            return None
+        return data[0]
+
+    async def list_tenant_assistant_prompt_versions(
+        self, *, prompt_id: UUID
+    ) -> list[dict[str, Any]]:
+        data = await self._rest(
+            "GET",
+            "/rest/v1/tenant_assistant_prompt_versions",
+            params={
+                "select": "prompt_id,version,instrucciones,modelo,esfuerzo_razonamiento,verbosidad,formato_respuesta,almacenar_respuesta,herramientas,herramientas_habilitadas,creado_en,creado_por",
+                "prompt_id": f"eq.{prompt_id}",
+                "order": "version.desc",
+            },
+        )
+        if not isinstance(data, list):
+            raise PlatformRepositoryError("tenant_assistant_prompt_versions_invalid_response")
+        return [row for row in data if isinstance(row, dict)]
+
+    async def create_tenant_assistant_prompt_version(
+        self, *, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        data = await self._rest(
+            "POST",
+            "/rest/v1/tenant_assistant_prompt_versions",
+            json=payload,
+            prefer="return=representation",
+        )
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            raise PlatformRepositoryError("tenant_assistant_prompt_version_create_failed")
+        return data[0]
+
+    async def set_tenant_assistant_prompt_active_version(
+        self, *, prompt_id: UUID, version: int
+    ) -> dict[str, Any]:
+        data = await self._rest(
+            "PATCH",
+            "/rest/v1/tenant_assistant_prompts",
+            params={"id": f"eq.{prompt_id}"},
+            json={"version_activa": version, "actualizado_en": datetime.now(timezone.utc).isoformat()},
+            prefer="return=representation",
+        )
+        if not isinstance(data, list) or not data or not isinstance(data[0], dict):
+            raise PlatformRepositoryError("tenant_assistant_prompt_activate_version_failed")
         return data[0]
 
     async def get_quote_template(

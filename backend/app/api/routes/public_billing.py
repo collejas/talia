@@ -18,6 +18,7 @@ from app.services.stripe_billing import (
     create_stripe_payment_intent,
     prepare_stripe_payment_intent_installments,
 )
+from app.services.tenant_assistant_prompts import ensure_default_tenant_assistant_prompts
 from app.services.supabase_admin import SupabaseAdminError, is_email_registered
 
 from .admin import (
@@ -314,6 +315,7 @@ async def create_public_billing_checkout(
                 current_config=current_config or {},
             )
             await repo.set_organizacion_config(organizacion_id=tenant_id, config=merged_config)
+            await ensure_default_tenant_assistant_prompts(repo=repo, organizacion_id=tenant_id)
             await repo.create_tenant_billing_account(
                 payload={
                     "tenant_id": str(tenant_id),

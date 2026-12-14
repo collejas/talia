@@ -91,10 +91,8 @@ const SECTIONS: SectionConfig[] = [
   },
   {
     title: "Webchat",
-    description: "Ajusta prompts, reenganches y habilita el canal Webchat.",
+    description: "Edita el prompt versionado del tenant y ajusta reenganches del canal Webchat.",
     fields: [
-      { label: "Assistant ID", path: "webchat.assistant_id" },
-      { label: "Prompt version", path: "webchat.prompt_version" },
       { label: "Inactivity minutes", path: "webchat.inactivity_minutes", type: "number" },
       { label: "Persist session", path: "webchat.persist_session", control: "checkbox" },
       { label: "Reengage minutes", path: "webchat.reengage_minutes", type: "number" },
@@ -223,11 +221,8 @@ const SECTIONS: SectionConfig[] = [
         title: "Variables y funciones del asistente",
         description: "Aplica tanto si operas con Twilio como si operas con Meta.",
         fieldPaths: [
-          "whatsapp.prompt_id",
-          "whatsapp.prompt_version",
           "whatsapp.welcome_document_enabled",
           "whatsapp.location_href",
-          "whatsapp.assistant_id",
           "whatsapp.inactivity_minutes",
           "whatsapp.reengage_minutes",
           "whatsapp.reengage_max_attempts",
@@ -308,8 +303,6 @@ const SECTIONS: SectionConfig[] = [
       },
     ],
     fields: [
-      { label: "Prompt ID", path: "whatsapp.prompt_id" },
-      { label: "Versión del prompt", path: "whatsapp.prompt_version" },
       {
         label: "Envío automático del PDF de presentación",
         path: "whatsapp.welcome_document_enabled",
@@ -317,7 +310,6 @@ const SECTIONS: SectionConfig[] = [
         control: "checkbox",
       },
       { label: "Link de ubicación", path: "whatsapp.location_href" },
-      { label: "Assistant ID", path: "whatsapp.assistant_id" },
       { label: "Minutos de inactividad", path: "whatsapp.inactivity_minutes", type: "number" },
       { label: "Minutos para reenganche", path: "whatsapp.reengage_minutes", type: "number" },
       { label: "Máximo de intentos de reenganche", path: "whatsapp.reengage_max_attempts", type: "number" },

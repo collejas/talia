@@ -1253,9 +1253,11 @@ export type GooglePlacesDecision = "pendiente" | "usar" | "no_usar"
 export function TenantWebchatSettings({
   tenantId,
   initialValues,
+  showAssistantPromptSettings = true,
 }: {
   tenantId: string
   initialValues: WebchatInitialValues
+  showAssistantPromptSettings?: boolean
 }) {
   const actions = useTenantSettingsActions()
   const [state, formAction] = useActionState(actions.updateWebchatSettingsAction, INITIAL_CRUD_STATE)
@@ -1296,27 +1298,7 @@ export function TenantWebchatSettings({
             La conexión de inteligencia se captura una sola vez en la sección Inteligencia.
           </p>
 
-          <div className="space-y-2">
-            <Label htmlFor="webchat_assistant_id">Asistente</Label>
-            <Input
-              id="webchat_assistant_id"
-              name="webchat_assistant_id"
-              placeholder="asst_..."
-              defaultValue={initialValues.assistant_id ?? ""}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="webchat_prompt_version">Versión de instrucciones</Label>
-            <Input
-              id="webchat_prompt_version"
-              name="webchat_prompt_version"
-              placeholder="ej. 1"
-              defaultValue={initialValues.prompt_version ?? ""}
-            />
-          </div>
-
-          <AssistantRequestSettingsFields prefix="webchat" title="Configuración del asistente Webchat" settings={initialValues.assistant_request ?? emptyAssistantRequestSettings} />
+          {showAssistantPromptSettings ? <AssistantRequestSettingsFields prefix="webchat" title="Configuración del asistente Webchat" settings={initialValues.assistant_request ?? emptyAssistantRequestSettings} /> : null}
 
           <div className="space-y-2">
             <Label htmlFor="webchat_inactivity_minutes">Tiempo de espera</Label>
@@ -2276,12 +2258,14 @@ export function TenantTwilioSettings({
 export function TenantWhatsAppSettings({
   tenantId,
   initialValues,
+  showAssistantPromptSettings = true,
 }: {
   tenantId: string
   initialValues: WhatsAppInitialValues
+  showAssistantPromptSettings?: boolean
 }) {
   const formKey = useMemo(() => buildWhatsAppSettingsKey(initialValues), [initialValues])
-  return <TenantWhatsAppSettingsForm key={formKey} tenantId={tenantId} initialValues={initialValues} />
+  return <TenantWhatsAppSettingsForm key={formKey} tenantId={tenantId} initialValues={initialValues} showAssistantPromptSettings={showAssistantPromptSettings} />
 }
 
 export function TenantWhatsAppRoutes({ tenantId, routes }: { tenantId: string; routes: RouteItem[] }) {
@@ -2379,9 +2363,11 @@ export function TenantWhatsAppValidation({ tenantId }: { tenantId: string }) {
 function TenantWhatsAppSettingsForm({
   tenantId,
   initialValues,
+  showAssistantPromptSettings,
 }: {
   tenantId: string
   initialValues: WhatsAppInitialValues
+  showAssistantPromptSettings: boolean
 }) {
   const actions = useTenantSettingsActions()
   const [state, formAction] = useActionState(actions.updateWhatsAppSettingsAction, INITIAL_CRUD_STATE)
@@ -2408,24 +2394,7 @@ function TenantWhatsAppSettingsForm({
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="whatsapp_prompt_id">whatsapp.prompt_id</Label>
-              <Input
-                id="whatsapp_prompt_id"
-                name="whatsapp_prompt_id"
-                placeholder="pmpt_..."
-                defaultValue={initialValues.whatsapp_prompt_id ?? ""}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="whatsapp_prompt_version">whatsapp.prompt_version</Label>
-              <Input
-                id="whatsapp_prompt_version"
-                name="whatsapp_prompt_version"
-                defaultValue={initialValues.whatsapp_prompt_version ?? ""}
-              />
-            </div>
-            <AssistantRequestSettingsFields prefix="whatsapp" title="Configuración del asistente WhatsApp Atención" settings={initialValues.whatsapp_assistant_request ?? emptyAssistantRequestSettings} />
+            {showAssistantPromptSettings ? <AssistantRequestSettingsFields prefix="whatsapp" title="Configuración del asistente WhatsApp Atención" settings={initialValues.whatsapp_assistant_request ?? emptyAssistantRequestSettings} /> : null}
             <div className="flex items-start gap-3 md:col-span-2">
               <input
                 id="whatsapp_welcome_document_enabled"
@@ -2633,8 +2602,10 @@ export function TenantWhatsAppMetaSettings({
 export function TenantWhatsAppProspeccionSettings({
   tenantId,
   initialValues,
+  showAssistantPromptSettings = true,
 }: {
   tenantId: string
+  showAssistantPromptSettings?: boolean
   initialValues: Pick<
     WhatsAppInitialValues,
     "whatsapp_template_prospeccion_sids" | "whatsapp_prospeccion_prompt_id" | "whatsapp_prospeccion_prompt_version" | "whatsapp_prospeccion_send_seller_data_to_customer"
@@ -2649,6 +2620,7 @@ export function TenantWhatsAppProspeccionSettings({
       key={formKey}
       tenantId={tenantId}
       initialValues={initialValues}
+      showAssistantPromptSettings={showAssistantPromptSettings}
     />
   )
 }
@@ -2656,8 +2628,10 @@ export function TenantWhatsAppProspeccionSettings({
 function TenantWhatsAppProspeccionSettingsForm({
   tenantId,
   initialValues,
+  showAssistantPromptSettings,
 }: {
   tenantId: string
+  showAssistantPromptSettings: boolean
   initialValues: Pick<
     WhatsAppInitialValues,
     "whatsapp_template_prospeccion_sids" | "whatsapp_prospeccion_prompt_id" | "whatsapp_prospeccion_prompt_version"
@@ -2697,33 +2671,7 @@ function TenantWhatsAppProspeccionSettingsForm({
           </div>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="whatsapp_prospeccion_prompt_id">Clave del perfil local de prospección</Label>
-            <Input
-              id="whatsapp_prospeccion_prompt_id"
-              name="whatsapp_prospeccion_prompt_id"
-              placeholder="pmpt_... (clave histórica del perfil local)"
-              defaultValue={initialValues.whatsapp_prospeccion_prompt_id ?? ""}
-              spellCheck={false}
-            />
-            <p className="text-xs text-muted-foreground">
-              Prompt global usado por el flujo de prospección WhatsApp.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="whatsapp_prospeccion_prompt_version">Versión del perfil local</Label>
-            <Input
-              id="whatsapp_prospeccion_prompt_version"
-              name="whatsapp_prospeccion_prompt_version"
-              placeholder="versión o tag"
-              defaultValue={initialValues.whatsapp_prospeccion_prompt_version ?? ""}
-              spellCheck={false}
-            />
-            <p className="text-xs text-muted-foreground">
-              Si se deja vacío, el runtime intentará resolver la versión configurada por defecto.
-            </p>
-          </div>
-          <AssistantRequestSettingsFields prefix="whatsapp_prospeccion" title="Configuración del asistente WhatsApp Prospección" settings={initialValues.whatsapp_prospeccion_assistant_request ?? emptyAssistantRequestSettings} />
+          {showAssistantPromptSettings ? <AssistantRequestSettingsFields prefix="whatsapp_prospeccion" title="Configuración del asistente WhatsApp Prospección" settings={initialValues.whatsapp_prospeccion_assistant_request ?? emptyAssistantRequestSettings} /> : null}
         </div>
         <div className="rounded-lg border border-amber-200/70 bg-amber-50/50 p-4 space-y-4 dark:border-amber-900/50 dark:bg-amber-950/20">
           <div className="space-y-1">

@@ -3282,9 +3282,10 @@ async def handle_incoming_message(
     if not openai_conversation_id:
         openai_conversation_id = conversation_meta.get("openai_conversation_id")
     active_assistant_request = (
-        whatsapp_settings.prospeccion_assistant_request
+        whatsapp_settings.prospeccion_assistant_profile
+        or whatsapp_settings.prospeccion_assistant_request
         if is_prospeccion_mode
-        else whatsapp_settings.assistant_request
+        else whatsapp_settings.assistant_profile or whatsapp_settings.assistant_request
     )
     store_openai_response = active_assistant_request.get("store", True) is not False
     if not store_openai_response:
@@ -4301,7 +4302,14 @@ async def _generate_assistant_reply(
         assistant_spec_started = time.perf_counter()
         assistant_spec = await resolve_assistant_spec(client, assistant.assistant_id)
         debug_timings["assistant_spec_ms"] = round((time.perf_counter() - assistant_spec_started) * 1000, 2)
-    profile = _load_whatsapp_profile(organizacion_id, assistant.prompt_id, assistant.prompt_version)
+    database_profile = (
+        whatsapp_settings.prospeccion_assistant_profile
+        if prospeccion_mode
+        else whatsapp_settings.assistant_profile
+    )
+    profile = database_profile or _load_whatsapp_profile(
+        organizacion_id, assistant.prompt_id, assistant.prompt_version
+    )
     if assistant.is_prompt and profile is None:
         logger.error(
             "whatsapp.local_profile_missing",
@@ -4313,12 +4321,16 @@ async def _generate_assistant_reply(
             },
         )
         raise RuntimeError("whatsapp_local_profile_not_configured")
-    assistant_request = (
+    assistant_request = database_profile or (
         whatsapp_settings.prospeccion_assistant_request
         if prospeccion_mode
         else whatsapp_settings.assistant_request
     )
-    store_openai_response = assistant_request.get("store", True) is not False
+    store_openai_response = (
+        profile.get("store", True) is not False
+        if database_profile
+        else assistant_request.get("store", True) is not False
+    )
     if profile:
         tenant_instructions = assistant_request.get("instructions") or (
             whatsapp_settings.prospeccion_assistant_instructions

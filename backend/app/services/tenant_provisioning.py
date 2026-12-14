@@ -13,6 +13,7 @@ from app.core.logging import get_logger
 from app.repositories.platform_admin import PlatformRepository, PlatformRepositoryError
 from app.services import EmailSendError
 from app.services.tenant_access_onboarding import create_tenant_access_invitation
+from app.services.tenant_assistant_prompts import ensure_default_tenant_assistant_prompts
 
 logger = get_logger("app.services.tenant_provisioning")
 
@@ -56,13 +57,6 @@ def _build_default_tenant_config(*, calendar_resource_id: str) -> dict[str, Any]
         webchat_cfg["inactivity_minutes"] = settings.webchat_inactivity_minutes
     elif settings.webchat_inactivity_hours is not None:
         webchat_cfg["inactivity_minutes"] = settings.webchat_inactivity_hours * 60
-    assistant_id = settings.openai_webchat_assistant_id or settings.openai_assistant_id
-    if assistant_id:
-        webchat_cfg["assistant_id"] = assistant_id
-    prompt_version = settings.openai_prompt_webchat_version or settings.openai_prompt_version
-    if prompt_version:
-        webchat_cfg["prompt_version"] = prompt_version
-
     config: dict[str, Any] = {
         "features": {
             "webchat": {"enabled": True},
@@ -252,6 +246,7 @@ async def provision_tenant_from_billing(
             current_config=merged_config,
         )
         await repo.set_organizacion_config(organizacion_id=tenant_id, config=merged_config)
+        await ensure_default_tenant_assistant_prompts(repo=repo, organizacion_id=tenant_id)
         await repo.update_organizacion_details(
             organizacion_id=tenant_id,
             payload={"activo": True},

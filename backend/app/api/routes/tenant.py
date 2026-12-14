@@ -56,6 +56,8 @@ class TenantContext(BaseModel):
 class TenantAssistantProfileResponse(BaseModel):
     channel: Literal["whatsapp", "webchat"]
     flow: Literal["attention", "prospeccion"]
+    prompt_id: str | None = None
+    prompt_version: int | None = None
     instructions: str = ""
     model: str | None = None
     models: list[str] = Field(default_factory=list)
@@ -72,7 +74,7 @@ class TenantAssistantRequestConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model: str = Field(min_length=1, max_length=100)
-    instructions: str = Field(min_length=1, max_length=100_000)
+    instructions: str = Field(min_length=1, max_length=50_000)
     reasoning_effort: str | None = None
     verbosity: Literal["low", "medium", "high"] | None = None
     response_format: Literal["text", "json_object"] = "text"
@@ -385,6 +387,66 @@ async def require_tenant_context(
     return TenantContext(user_id=user_id, organizacion_id=organizacion_id)
 
 
+def _assistant_profile_from_db_version(prompt: dict[str, Any], version_row: dict[str, Any]) -> dict[str, Any]:
+    tools = version_row.get("herramientas") if isinstance(version_row.get("herramientas"), list) else []
+    reasoning_effort = version_row.get("esfuerzo_razonamiento")
+    verbosity = version_row.get("verbosidad")
+    return {
+        "prompt_id": str(prompt.get("id") or ""),
+        "prompt_version": int(version_row.get("version") or 1),
+        "instructions": str(version_row.get("instrucciones") or ""),
+        "model": version_row.get("modelo"),
+        "reasoning": {"effort": reasoning_effort} if reasoning_effort else None,
+        "text": {
+            "format": {"type": version_row.get("formato_respuesta") or "text"},
+            **({"verbosity": verbosity} if verbosity else {}),
+        },
+        "store": version_row.get("almacenar_respuesta") is not False,
+        "tools": tools,
+        "enabled_tools": version_row.get("herramientas_habilitadas")
+        if isinstance(version_row.get("herramientas_habilitadas"), list) else [],
+    }
+
+
+def _assistant_profile_version_payload(
+    profile: dict[str, Any], *, prompt_id: str, version: int,
+    configuration: TenantAssistantRequestConfig | None = None,
+    created_by: UUID | None = None,
+) -> dict[str, Any]:
+    tools = profile.get("tools") if isinstance(profile.get("tools"), list) else []
+    reasoning = profile.get("reasoning") if isinstance(profile.get("reasoning"), dict) else {}
+    text_config = profile.get("text") if isinstance(profile.get("text"), dict) else {}
+    text_format = text_config.get("format") if isinstance(text_config.get("format"), dict) else {}
+    enabled = profile.get("enabled_tools")
+    if not isinstance(enabled, list):
+        enabled = [str(tool.get("name") or "file_search") for tool in tools if isinstance(tool, dict)]
+    payload: dict[str, Any] = {
+        "prompt_id": prompt_id,
+        "version": version,
+        "instrucciones": str(profile.get("instructions") or ""),
+        "modelo": str(profile.get("model") or "gpt-4.1-2025-04-14"),
+        "esfuerzo_razonamiento": reasoning.get("effort"),
+        "verbosidad": text_config.get("verbosity"),
+        "formato_respuesta": text_format.get("type", "text"),
+        "almacenar_respuesta": profile.get("store", True) is not False,
+        "herramientas": tools,
+        "herramientas_habilitadas": enabled,
+    }
+    if configuration:
+        payload.update({
+            "instrucciones": configuration.instructions,
+            "modelo": configuration.model,
+            "esfuerzo_razonamiento": configuration.reasoning_effort,
+            "verbosidad": configuration.verbosity,
+            "formato_respuesta": configuration.response_format,
+            "almacenar_respuesta": configuration.store,
+            "herramientas_habilitadas": list(dict.fromkeys(configuration.enabled_tools)),
+        })
+    if created_by:
+        payload["creado_por"] = str(created_by)
+    return payload
+
+
 @router.get("/me/assistant-profile", response_model=TenantAssistantProfileResponse)
 async def get_tenant_assistant_profile(
     channel: Literal["whatsapp", "webchat"],
@@ -393,74 +455,98 @@ async def get_tenant_assistant_profile(
     user_token: str = Depends(require_user_token),
     repo: PlatformRepository = Depends(get_platform_repo),
 ) -> TenantAssistantProfileResponse:
-    """Devuelve el perfil efectivo del tenant sin exponer credenciales ni esquemas de funciones."""
+    """Devuelve la versión activa del perfil propio del tenant."""
     await require_permission(user_token, "settings.view")
     row = await repo.get_organizacion_details(organizacion_id=context.organizacion_id)
     if not row:
         raise HTTPException(status_code=404, detail="tenant_not_found")
-    config = row.get("config") if isinstance(row.get("config"), dict) else {}
-    channel_config = config.get(channel) if isinstance(config.get(channel), dict) else {}
-    selected = channel_config
-    selector_id_key = "prompt_id"
-    selector_version_key = "prompt_version"
-    if channel == "whatsapp" and flow == "prospeccion":
-        selected = channel_config.get("prospeccion") if isinstance(channel_config.get("prospeccion"), dict) else {}
-    elif channel == "webchat":
-        selector_id_key = "assistant_id"
-    prompt_id = selected.get(selector_id_key)
-    version = selected.get(selector_version_key)
-    request_config = selected.get("assistant_request") if isinstance(selected.get("assistant_request"), dict) else {}
-    instructions_override = request_config.get("instructions") or selected.get("assistant_instructions")
-    instructions = instructions_override if isinstance(instructions_override, str) else ""
+
+    prompt = await repo.get_tenant_assistant_prompt(
+        organizacion_id=context.organizacion_id, canal=channel, flujo=flow
+    )
     profile: dict[str, Any] = {}
-    if re.fullmatch(r"pmpt_[A-Za-z0-9]+", str(prompt_id or "")) and re.fullmatch(r"[0-9]+", str(version or "")):
-        directory = "webchat_profiles" if channel == "webchat" else "whatsapp_profiles"
-        profile_path = Path(__file__).resolve().parents[2] / "assistants" / directory / str(context.organizacion_id) / f"{prompt_id}.{version}.json"
-        if profile_path.is_file():
-            try:
-                loaded = json.loads(profile_path.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    profile = loaded
-            except (OSError, json.JSONDecodeError):
-                logger.exception("tenant.assistant_profile_read_failed", extra={"channel": channel})
-    if not instructions:
-        instructions = profile.get("instructions") if isinstance(profile.get("instructions"), str) else ""
+    if prompt:
+        try:
+            version = int(prompt.get("version_activa") or 1)
+            version_row = await repo.get_tenant_assistant_prompt_version(
+                prompt_id=UUID(str(prompt["id"])), version=version
+            )
+        except (KeyError, TypeError, ValueError):
+            version_row = None
+        if version_row:
+            profile = _assistant_profile_from_db_version(prompt, version_row)
+
+    # Compatibilidad de lectura para tenants pendientes de migración.
+    if not profile:
+        config = row.get("config") if isinstance(row.get("config"), dict) else {}
+        channel_config = config.get(channel) if isinstance(config.get(channel), dict) else {}
+        selected = channel_config
+        selector_id_key = "prompt_id"
+        if channel == "whatsapp" and flow == "prospeccion":
+            selected = channel_config.get("prospeccion") if isinstance(channel_config.get("prospeccion"), dict) else {}
+        elif channel == "webchat":
+            selector_id_key = "assistant_id"
+        legacy_id = selected.get(selector_id_key)
+        legacy_version = selected.get("prompt_version")
+        if re.fullmatch(r"pmpt_[A-Za-z0-9]+", str(legacy_id or "")) and re.fullmatch(r"[0-9]+", str(legacy_version or "")):
+            directory = "webchat_profiles" if channel == "webchat" else "whatsapp_profiles"
+            profile_path = Path(__file__).resolve().parents[2] / "assistants" / directory / str(context.organizacion_id) / f"{legacy_id}.{legacy_version}.json"
+            if profile_path.is_file():
+                try:
+                    loaded = json.loads(profile_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        profile = {
+                            **loaded,
+                            "prompt_id": str(legacy_id),
+                            "prompt_version": int(legacy_version),
+                        }
+                        profile["tools"] = [
+                            tool for tool in profile.get("tools", [])
+                            if isinstance(tool, dict)
+                        ]
+                except (OSError, json.JSONDecodeError):
+                    logger.exception("tenant.assistant_profile_read_failed", extra={"channel": channel})
+        legacy_request = selected.get("assistant_request") if isinstance(selected.get("assistant_request"), dict) else {}
+        if profile and legacy_request:
+            profile["instructions"] = legacy_request.get("instructions") or profile.get("instructions")
+            profile["model"] = legacy_request.get("model") or profile.get("model")
+            profile["reasoning"] = legacy_request.get("reasoning") or profile.get("reasoning")
+            profile["text"] = legacy_request.get("text") or profile.get("text")
+            profile["store"] = legacy_request.get("store", profile.get("store", True))
+            profile["enabled_tools"] = legacy_request.get("enabled_tools")
+
     tools = profile.get("tools") if isinstance(profile.get("tools"), list) else []
     tool_names = list(dict.fromkeys(
         str(tool.get("name") or "file_search") for tool in tools if isinstance(tool, dict)
     ))
-    model = request_config.get("model") if isinstance(request_config.get("model"), str) else profile.get("model")
-    reasoning = request_config.get("reasoning") if isinstance(request_config.get("reasoning"), dict) else profile.get("reasoning")
-    text_config = request_config.get("text") if isinstance(request_config.get("text"), dict) else profile.get("text")
-    text_config = text_config if isinstance(text_config, dict) else {}
-    text_format = text_config.get("format") if isinstance(text_config.get("format"), dict) else {}
-    file_search_vector_stores = list(dict.fromkeys(
-        str(store_id)
-        for tool in tools if isinstance(tool, dict) and tool.get("type") == "file_search"
-        for store_id in (tool.get("vector_store_ids") if isinstance(tool.get("vector_store_ids"), list) else [])
-        if isinstance(store_id, str)
-    ))
-    enabled_tools = request_config.get("enabled_tools")
+    enabled_tools = profile.get("enabled_tools")
     if not isinstance(enabled_tools, list):
         enabled_tools = tool_names
     else:
         enabled_tools = [name for name in enabled_tools if isinstance(name, str) and name in tool_names]
+    reasoning = profile.get("reasoning") if isinstance(profile.get("reasoning"), dict) else {}
+    text_config = profile.get("text") if isinstance(profile.get("text"), dict) else {}
+    text_format = text_config.get("format") if isinstance(text_config.get("format"), dict) else {}
     return TenantAssistantProfileResponse(
         channel=channel,
         flow=flow,
-        instructions=instructions,
-        model=model if isinstance(model, str) else None,
-        models=(
-            list(dict.fromkeys([*(_TENANT_ASSISTANT_MODEL_CHOICES), *([str(profile.get("model"))] if profile.get("model") else [])]))
-            if profile else []
-        ),
-        reasoning_effort=reasoning.get("effort") if isinstance(reasoning, dict) and isinstance(reasoning.get("effort"), str) else None,
+        prompt_id=profile.get("prompt_id"),
+        prompt_version=profile.get("prompt_version"),
+        instructions=str(profile.get("instructions") or ""),
+        model=profile.get("model") if isinstance(profile.get("model"), str) else None,
+        models=list(dict.fromkeys([*(_TENANT_ASSISTANT_MODEL_CHOICES), *([str(profile.get("model"))] if profile.get("model") else [])])) if profile else [],
+        reasoning_effort=reasoning.get("effort") if isinstance(reasoning.get("effort"), str) else None,
         verbosity=text_config.get("verbosity") if isinstance(text_config.get("verbosity"), str) else None,
         response_format=text_format.get("type") if text_format.get("type") in {"text", "json_object"} else "text",
-        store=request_config.get("store") if isinstance(request_config.get("store"), bool) else bool(profile.get("store", True)),
+        store=profile.get("store") is not False,
         tools=tool_names,
         enabled_tools=enabled_tools,
-        file_search_vector_stores=file_search_vector_stores,
+        file_search_vector_stores=list(dict.fromkeys(
+            str(store_id)
+            for tool in tools if isinstance(tool, dict) and tool.get("type") == "file_search"
+            for store_id in (tool.get("vector_store_ids") if isinstance(tool.get("vector_store_ids"), list) else [])
+            if isinstance(store_id, str)
+        )),
     )
 
 
@@ -470,34 +556,64 @@ async def update_tenant_assistant_profile(
     context: TenantContext = Depends(require_tenant_context),
     user_token: str = Depends(require_user_token),
     repo: PlatformRepository = Depends(get_platform_repo),
-) -> dict[str, bool]:
+) -> dict[str, Any]:
     await require_permission(user_token, "settings.manage")
-    row = await repo.get_organizacion_details(organizacion_id=context.organizacion_id)
-    if not row:
+    organization = await repo.get_organizacion_details(organizacion_id=context.organizacion_id)
+    if not organization:
         raise HTTPException(status_code=404, detail="tenant_not_found")
-    current = row.get("config") if isinstance(row.get("config"), dict) else {}
-    config = dict(current)
-    channel_config = dict(config.get(payload.channel)) if isinstance(config.get(payload.channel), dict) else {}
-    selected = channel_config
-    id_key, version_key = "prompt_id", "prompt_version"
-    if payload.channel == "whatsapp" and payload.flow == "prospeccion":
-        selected = dict(channel_config.get("prospeccion")) if isinstance(channel_config.get("prospeccion"), dict) else {}
-    elif payload.channel == "webchat":
-        id_key = "assistant_id"
-    prompt_id, version = selected.get(id_key), selected.get(version_key)
-    if not re.fullmatch(r"pmpt_[A-Za-z0-9]+", str(prompt_id or "")) or not re.fullmatch(r"[0-9]+", str(version or "")):
-        raise HTTPException(status_code=409, detail="assistant_profile_selector_missing")
-    profiles_dir = "webchat_profiles" if payload.channel == "webchat" else "whatsapp_profiles"
-    profile_path = Path(__file__).resolve().parents[2] / "assistants" / profiles_dir / str(context.organizacion_id) / f"{prompt_id}.{version}.json"
-    if not profile_path.is_file():
-        raise HTTPException(status_code=409, detail="assistant_local_profile_missing")
-    try:
-        profile = json.loads(profile_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise HTTPException(status_code=409, detail="assistant_local_profile_invalid") from exc
-    if not isinstance(profile, dict):
-        raise HTTPException(status_code=409, detail="assistant_local_profile_invalid")
 
+    prompt = await repo.get_tenant_assistant_prompt(
+        organizacion_id=context.organizacion_id,
+        canal=payload.channel,
+        flujo=payload.flow,
+    )
+    profile: dict[str, Any] = {}
+    current_version: dict[str, Any] | None = None
+    if prompt:
+        active_version = int(prompt.get("version_activa") or 1)
+        current_version = await repo.get_tenant_assistant_prompt_version(
+            prompt_id=UUID(str(prompt["id"])), version=active_version
+        )
+        if current_version:
+            profile = _assistant_profile_from_db_version(prompt, current_version)
+
+    if not profile:
+        config = organization.get("config") if isinstance(organization.get("config"), dict) else {}
+        channel_config = config.get(payload.channel) if isinstance(config.get(payload.channel), dict) else {}
+        selected = channel_config
+        selector_id_key = "prompt_id"
+        if payload.channel == "whatsapp" and payload.flow == "prospeccion":
+            selected = channel_config.get("prospeccion") if isinstance(channel_config.get("prospeccion"), dict) else {}
+        elif payload.channel == "webchat":
+            selector_id_key = "assistant_id"
+        legacy_id = selected.get(selector_id_key)
+        legacy_version = selected.get("prompt_version")
+        if re.fullmatch(r"pmpt_[A-Za-z0-9]+", str(legacy_id or "")) and re.fullmatch(r"[0-9]+", str(legacy_version or "")):
+            directory = "webchat_profiles" if payload.channel == "webchat" else "whatsapp_profiles"
+            profile_path = Path(__file__).resolve().parents[2] / "assistants" / directory / str(context.organizacion_id) / f"{legacy_id}.{legacy_version}.json"
+            if profile_path.is_file():
+                try:
+                    profile = json.loads(profile_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    raise HTTPException(status_code=409, detail="assistant_legacy_profile_invalid") from exc
+        if not profile:
+            from app.services.tenant_assistant_prompts import ensure_default_tenant_assistant_prompts
+            await ensure_default_tenant_assistant_prompts(repo=repo, organizacion_id=context.organizacion_id)
+            prompt = await repo.get_tenant_assistant_prompt(
+                organizacion_id=context.organizacion_id,
+                canal=payload.channel,
+                flujo=payload.flow,
+            )
+            if prompt:
+                active_version = int(prompt.get("version_activa") or 1)
+                current_version = await repo.get_tenant_assistant_prompt_version(
+                    prompt_id=UUID(str(prompt["id"])), version=active_version
+                )
+                if current_version:
+                    profile = _assistant_profile_from_db_version(prompt, current_version)
+
+    if not profile:
+        raise HTTPException(status_code=409, detail="assistant_profile_unavailable")
     request_config = payload.configuration
     base_model = profile.get("model") if isinstance(profile.get("model"), str) else ""
     if request_config.model not in {*_TENANT_ASSISTANT_MODEL_CHOICES, base_model}:
@@ -508,42 +624,59 @@ async def update_tenant_assistant_profile(
         "gpt-5.6-luna": {"none", "low", "medium", "high", "xhigh", "max"},
     }
     allowed_efforts = reasoning_options.get(request_config.model)
-    if request_config.reasoning_effort and (
-        allowed_efforts is None or request_config.reasoning_effort not in allowed_efforts
-    ):
+    if request_config.reasoning_effort and (allowed_efforts is None or request_config.reasoning_effort not in allowed_efforts):
         raise HTTPException(status_code=422, detail="assistant_reasoning_effort_not_supported")
     base_tools = profile.get("tools") if isinstance(profile.get("tools"), list) else []
-    available_tool_names = {
-        str(tool.get("name") or "file_search") for tool in base_tools if isinstance(tool, dict)
-    }
+    available_tool_names = {str(tool.get("name") or "file_search") for tool in base_tools if isinstance(tool, dict)}
     enabled_tools = list(dict.fromkeys(request_config.enabled_tools))
     if set(enabled_tools) - available_tool_names:
         raise HTTPException(status_code=422, detail="assistant_tool_not_available")
-    assistant_request: dict[str, Any] = {
-        "model": request_config.model,
-        "instructions": request_config.instructions,
-        "text": {
-            "format": {"type": request_config.response_format},
-        },
-        "store": request_config.store,
-        "enabled_tools": enabled_tools,
-    }
-    if request_config.verbosity and request_config.model != "gpt-4.1-2025-04-14":
-        assistant_request["text"]["verbosity"] = request_config.verbosity
-    if request_config.reasoning_effort:
-        assistant_request["reasoning"] = {"effort": request_config.reasoning_effort}
-    selected["assistant_request"] = assistant_request
-    if payload.channel == "whatsapp" and payload.flow == "prospeccion":
-        channel_config["prospeccion"] = selected
+
+    if not prompt:
+        prompt = await repo.create_tenant_assistant_prompt(payload={
+            "organizacion_id": str(context.organizacion_id),
+            "canal": payload.channel,
+            "flujo": payload.flow,
+            "nombre": f"{payload.channel.title()} · {'Prospección' if payload.flow == 'prospeccion' else 'Atención'}",
+            "version_activa": 1,
+            "activo": True,
+        })
+        prompt_id = str(prompt["id"])
+        # Conserva el perfil anterior como versión 1 antes de publicar la edición.
+        await repo.create_tenant_assistant_prompt_version(payload=_assistant_profile_version_payload(
+            profile, prompt_id=prompt_id, version=1, created_by=context.user_id
+        ))
+        active_version = 1
     else:
-        channel_config = selected
-    config[payload.channel] = channel_config
-    try:
-        await repo.set_organizacion_config(organizacion_id=context.organizacion_id, config=config)
-    except PlatformRepositoryError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        prompt_id = str(prompt["id"])
+        active_version = int(prompt.get("version_activa") or 1)
+    next_version = active_version + 1
+    next_payload = _assistant_profile_version_payload(
+        profile,
+        prompt_id=prompt_id,
+        version=next_version,
+        configuration=request_config,
+        created_by=context.user_id,
+    )
+    if current_version:
+        current_payload = _assistant_profile_version_payload(
+            profile,
+            prompt_id=prompt_id,
+            version=active_version,
+        )
+        comparable_fields = (
+            "instrucciones", "modelo", "esfuerzo_razonamiento", "verbosidad",
+            "formato_respuesta", "almacenar_respuesta", "herramientas",
+            "herramientas_habilitadas",
+        )
+        if all(current_payload.get(field) == next_payload.get(field) for field in comparable_fields):
+            return {"ok": True, "prompt_id": prompt_id, "prompt_version": active_version}
+    await repo.create_tenant_assistant_prompt_version(payload=next_payload)
+    await repo.set_tenant_assistant_prompt_active_version(
+        prompt_id=UUID(prompt_id), version=next_version
+    )
     tenant_runtime.invalidate_runtime_cache(organizacion_id=context.organizacion_id)
-    return {"ok": True}
+    return {"ok": True, "prompt_id": prompt_id, "prompt_version": next_version}
 
 
 async def require_permission(user_token: str, code: str) -> None:

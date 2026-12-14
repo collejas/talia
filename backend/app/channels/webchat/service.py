@@ -3113,6 +3113,7 @@ async def handle_message(
     runtime_prompt_version: str | None = None
     runtime_assistant_instructions: str | None = None
     runtime_assistant_request: dict[str, Any] = {}
+    runtime_assistant_profile: dict[str, Any] | None = None
     runtime_location_href: str | None = None
     if organizacion_hint:
         runtime_started = time.perf_counter()
@@ -3134,7 +3135,8 @@ async def handle_message(
                 runtime_assistant_id = rt.assistant_id
                 runtime_prompt_version = rt.prompt_version
                 runtime_assistant_instructions = rt.assistant_instructions
-                runtime_assistant_request = dict(rt.assistant_request)
+                runtime_assistant_profile = rt.assistant_profile
+                runtime_assistant_request = dict(rt.assistant_profile or rt.assistant_request)
                 if rt.assistant_instructions and not runtime_assistant_request.get("instructions"):
                     runtime_assistant_request["instructions"] = rt.assistant_instructions
                 runtime_location_href = rt.location_href
@@ -3255,11 +3257,19 @@ async def handle_message(
     assistant: AssistantConfig
     try:
         assistant_resolve_started = time.perf_counter()
-        assistant = _resolve_webchat_assistant(
-            runtime_assistant_id,
-            runtime_prompt_version,
-            runtime_openai_project_id,
-        )
+        if runtime_assistant_profile:
+            assistant = AssistantConfig(
+                assistant_id=None,
+                prompt_id=runtime_assistant_profile["prompt_id"],
+                prompt_version=runtime_assistant_profile["prompt_version"],
+                project_id=runtime_openai_project_id or settings.openai_project_id,
+            )
+        else:
+            assistant = _resolve_webchat_assistant(
+                runtime_assistant_id,
+                runtime_prompt_version,
+                runtime_openai_project_id,
+            )
         if runtime_openai_project_id:
             assistant.project_id = runtime_openai_project_id
         _record_stage_timing(stage_timings, "assistant_resolve_ms", assistant_resolve_started)
@@ -3413,6 +3423,7 @@ async def handle_message(
             runtime_location_href=runtime_location_href,
             inventory_context_text=inventory_context_text,
             assistant_request=runtime_assistant_request,
+            tenant_assistant_profile=runtime_assistant_profile,
         )
         _record_stage_timing(stage_timings, "assistant_generation_ms", assistant_generation_started)
         assistant_debug_timings = side_effects.get("assistant_debug_timings")
@@ -3604,22 +3615,35 @@ async def append_manual_agent_context(
                 extra={"organizacion_id": str(org_uuid), "error": str(exc)},
             )
             return
-    if runtime_settings and runtime_settings.assistant_request.get("store") is False:
+    manual_assistant_profile = runtime_settings.assistant_profile if runtime_settings else None
+    manual_assistant_request = (
+        manual_assistant_profile or runtime_settings.assistant_request
+        if runtime_settings else {}
+    )
+    if manual_assistant_request.get("store") is False:
         logger.info(
             "webchat.manual_context_retained_in_local_history",
             extra={"conversation_id": str(conversation_id)},
         )
         return
-    assistant = _resolve_webchat_assistant(
-        runtime_settings.assistant_id if runtime_settings else None,
-        runtime_settings.prompt_version if runtime_settings else None,
-        runtime_settings.project_id if runtime_settings else None,
-    )
+    if manual_assistant_profile:
+        assistant = AssistantConfig(
+            assistant_id=None,
+            prompt_id=manual_assistant_profile["prompt_id"],
+            prompt_version=manual_assistant_profile["prompt_version"],
+            project_id=runtime_settings.project_id if runtime_settings else None,
+        )
+    else:
+        assistant = _resolve_webchat_assistant(
+            runtime_settings.assistant_id if runtime_settings else None,
+            runtime_settings.prompt_version if runtime_settings else None,
+            runtime_settings.project_id if runtime_settings else None,
+        )
     client = openai_service.get_assistant_client(
         api_key=runtime_settings.openai_api_key if runtime_settings else None,
         project_id=runtime_settings.project_id if runtime_settings else None,
     )
-    local_profile = (
+    local_profile = manual_assistant_profile or (
         _load_webchat_profile(org_uuid, assistant.prompt_id, assistant.prompt_version)
         if assistant.is_prompt
         else None
@@ -3712,7 +3736,7 @@ async def append_manual_agent_context(
             "Nota interna: si recibes una nota del agente humano, no generes una respuesta "
             "para el visitante; únicamente incorpora su contenido al contexto."
         )
-        request_config = runtime_settings.assistant_request if runtime_settings else {}
+        request_config = manual_assistant_request
         effective_instructions = request_config.get("instructions") or (
             runtime_settings.assistant_instructions if runtime_settings else None
         ) or local_profile["instructions"]
@@ -3959,9 +3983,10 @@ async def _run_assistant_turn(
     runtime_location_href: str | None = None,
     inventory_context_text: str | None = None,
     assistant_request: dict[str, Any] | None = None,
+    tenant_assistant_profile: dict[str, Any] | None = None,
 ) -> tuple[str | None, dict[str, Any], list[str], list[str], str | None, dict[str, Any]]:
     """Gestiona la interacción con OpenAI y la resolución de tool calls."""
-    local_profile = (
+    local_profile = tenant_assistant_profile or (
         _load_webchat_profile(
             _parse_org_uuid(organizacion_id),
             assistant.prompt_id,
@@ -3981,7 +4006,7 @@ async def _run_assistant_turn(
         )
         raise RuntimeError("webchat_local_profile_not_configured")
     assistant_request = assistant_request or {}
-    if local_profile:
+    if local_profile and not tenant_assistant_profile:
         effective_profile = dict(local_profile)
         effective_instructions = assistant_request.get("instructions") or assistant_request.get("assistant_instructions")
         if isinstance(effective_instructions, str) and effective_instructions.strip():

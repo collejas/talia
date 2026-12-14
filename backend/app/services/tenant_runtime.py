@@ -38,6 +38,8 @@ _PUBLIC_URL_CACHE: dict[str, str | None] = {}
 _PUBLIC_URL_CACHE_EXPIRES: dict[str, datetime] = {}
 _CLOSE_LEAD_POLICY_CACHE: dict[str, CloseLeadPolicy] = {}
 _CLOSE_LEAD_POLICY_CACHE_EXPIRES: dict[str, datetime] = {}
+_ASSISTANT_PROMPT_CACHE: dict[tuple[str, str, str], dict[str, Any] | None] = {}
+_ASSISTANT_PROMPT_CACHE_EXPIRES: dict[tuple[str, str, str], datetime] = {}
 
 CONFIG_TTL_SECONDS = 60
 # Los cambios administrativos llaman a invalidate_runtime_cache. En procesos
@@ -71,6 +73,7 @@ class WebchatRuntimeSettings:
     inactivity_minutes: int | None
     project_id: str | None
     location_href: str | None
+    assistant_profile: dict[str, Any] | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -243,6 +246,8 @@ def invalidate_runtime_cache(*, organizacion_id: UUID | None = None) -> None:
         _MAIL_RUNTIME_MAILBOXES_CACHE_EXPIRES = None
         _CLOSE_LEAD_POLICY_CACHE.clear()
         _CLOSE_LEAD_POLICY_CACHE_EXPIRES.clear()
+        _ASSISTANT_PROMPT_CACHE.clear()
+        _ASSISTANT_PROMPT_CACHE_EXPIRES.clear()
         return
 
     cache_prefix = f"{organizacion_id}:"
@@ -262,6 +267,10 @@ def invalidate_runtime_cache(*, organizacion_id: UUID | None = None) -> None:
         if key.startswith(cache_prefix):
             _CLOSE_LEAD_POLICY_CACHE.pop(key, None)
             _CLOSE_LEAD_POLICY_CACHE_EXPIRES.pop(key, None)
+    for key in list(_ASSISTANT_PROMPT_CACHE.keys()):
+        if key[0] == str(organizacion_id):
+            _ASSISTANT_PROMPT_CACHE.pop(key, None)
+            _ASSISTANT_PROMPT_CACHE_EXPIRES.pop(key, None)
 
 
 async def _supabase_get(path: str, *, params: dict[str, str]) -> Any:
@@ -358,6 +367,72 @@ async def get_org_config(*, organizacion_id: UUID, force_refresh: bool = False) 
     _CONFIG_CACHE[cache_key] = config
     _CONFIG_CACHE_EXPIRES[cache_key] = now + timedelta(seconds=CONFIG_TTL_SECONDS)
     return config
+
+
+async def get_tenant_assistant_prompt_profile(
+    *,
+    organizacion_id: UUID,
+    canal: Literal["whatsapp", "webchat"],
+    flujo: Literal["attention", "prospeccion"] = "attention",
+    force_refresh: bool = False,
+) -> dict[str, Any] | None:
+    """Obtiene la versión activa administrada por Talia, con caché corto por tenant."""
+    cache_key = (str(organizacion_id), canal, flujo)
+    now = datetime.now(timezone.utc)
+    if not force_refresh and _ASSISTANT_PROMPT_CACHE_EXPIRES.get(cache_key, now) > now:
+        return _ASSISTANT_PROMPT_CACHE.get(cache_key)
+    if not _has_supabase():
+        return None
+
+    prompts = await _supabase_get(
+        "/rest/v1/tenant_assistant_prompts",
+        params={
+            "select": "id,version_activa",
+            "organizacion_id": f"eq.{organizacion_id}",
+            "canal": f"eq.{canal}",
+            "flujo": f"eq.{flujo}",
+            "activo": "eq.true",
+            "limit": "1",
+        },
+    )
+    profile: dict[str, Any] | None = None
+    if isinstance(prompts, list) and prompts and isinstance(prompts[0], dict):
+        prompt_id = str(prompts[0].get("id") or "")
+        try:
+            version = int(prompts[0].get("version_activa") or 0)
+        except (TypeError, ValueError):
+            version = 0
+        if prompt_id and version > 0:
+            versions = await _supabase_get(
+                "/rest/v1/tenant_assistant_prompt_versions",
+                params={
+                    "select": "version,instrucciones,modelo,esfuerzo_razonamiento,verbosidad,formato_respuesta,almacenar_respuesta,herramientas,herramientas_habilitadas",
+                    "prompt_id": f"eq.{prompt_id}",
+                    "version": f"eq.{version}",
+                    "limit": "1",
+                },
+            )
+            if isinstance(versions, list) and versions and isinstance(versions[0], dict):
+                row = versions[0]
+                profile = {
+                    "prompt_id": prompt_id,
+                    "prompt_version": str(version),
+                    "instructions": str(row.get("instrucciones") or ""),
+                    "model": row.get("modelo"),
+                    "reasoning": {"effort": row["esfuerzo_razonamiento"]}
+                    if row.get("esfuerzo_razonamiento") else None,
+                    "text": {
+                        "format": {"type": row.get("formato_respuesta") or "text"},
+                        **({"verbosity": row["verbosidad"]} if row.get("verbosidad") else {}),
+                    },
+                    "store": row.get("almacenar_respuesta") is not False,
+                    "tools": row.get("herramientas") if isinstance(row.get("herramientas"), list) else [],
+                    "enabled_tools": row.get("herramientas_habilitadas")
+                    if isinstance(row.get("herramientas_habilitadas"), list) else [],
+                }
+    _ASSISTANT_PROMPT_CACHE[cache_key] = profile
+    _ASSISTANT_PROMPT_CACHE_EXPIRES[cache_key] = now + timedelta(seconds=CONFIG_TTL_SECONDS)
+    return profile
 
 
 async def get_close_lead_policy(
@@ -547,8 +622,10 @@ async def get_openai_project_id(*, organizacion_id: UUID | None) -> str | None:
     return _coerce_str_or_none(general_cfg.get("project_id")) or settings.openai_project_id
 
 
-async def get_webchat_runtime_settings(*, organizacion_id: UUID) -> WebchatRuntimeSettings:
-    config = await get_org_config(organizacion_id=organizacion_id)
+async def get_webchat_runtime_settings(
+    *, organizacion_id: UUID, force_refresh: bool = False
+) -> WebchatRuntimeSettings:
+    config = await get_org_config(organizacion_id=organizacion_id, force_refresh=force_refresh)
     webchat = _as_dict(config.get("webchat")) or {}
     whatsapp_cfg = _as_dict(config.get("whatsapp")) or {}
     openai_cfg = _as_dict(config.get("openai")) or {}
@@ -573,6 +650,11 @@ async def get_webchat_runtime_settings(*, organizacion_id: UUID) -> WebchatRunti
 
     openai_api_key = await get_openai_api_key(organizacion_id=organizacion_id)
     project_id = _coerce_str_or_none(general_cfg.get("project_id")) or settings.openai_project_id
+    assistant_profile = await get_tenant_assistant_prompt_profile(
+        organizacion_id=organizacion_id,
+        canal="webchat",
+        force_refresh=force_refresh,
+    )
     location_href = (
         _coerce_str_or_none(webchat.get("location_href"))
         or _coerce_str_or_none(whatsapp_cfg.get("location_href"))
@@ -588,6 +670,7 @@ async def get_webchat_runtime_settings(*, organizacion_id: UUID) -> WebchatRunti
         inactivity_minutes=inactivity_minutes,
         project_id=project_id,
         location_href=location_href,
+        assistant_profile=assistant_profile,
     )
 
 
@@ -1342,6 +1425,8 @@ class WhatsappRuntimeSettings:
     meta_verify_token: str | None
     meta_app_secret: str | None
     meta_graph_api_version: str | None
+    assistant_profile: dict[str, Any] | None = None
+    prospeccion_assistant_profile: dict[str, Any] | None = None
 
     @staticmethod
     def from_settings() -> "WhatsappRuntimeSettings":
@@ -1702,6 +1787,25 @@ async def get_whatsapp_runtime_settings(
     meta_graph_api_version = _coerce_str_or_none(whatsapp_meta_cfg.get("graph_api_version"))
     if meta_graph_api_version is not None:
         settings_payload.meta_graph_api_version = meta_graph_api_version
+
+    settings_payload.assistant_profile = await get_tenant_assistant_prompt_profile(
+        organizacion_id=organizacion_id,
+        canal="whatsapp",
+        flujo="attention",
+        force_refresh=force_refresh,
+    )
+    settings_payload.prospeccion_assistant_profile = await get_tenant_assistant_prompt_profile(
+        organizacion_id=organizacion_id,
+        canal="whatsapp",
+        flujo="prospeccion",
+        force_refresh=force_refresh,
+    )
+    if settings_payload.assistant_profile:
+        settings_payload.prompt_id = settings_payload.assistant_profile["prompt_id"]
+        settings_payload.prompt_version = settings_payload.assistant_profile["prompt_version"]
+    if settings_payload.prospeccion_assistant_profile:
+        settings_payload.prospeccion_prompt_id = settings_payload.prospeccion_assistant_profile["prompt_id"]
+        settings_payload.prospeccion_prompt_version = settings_payload.prospeccion_assistant_profile["prompt_version"]
 
     return settings_payload
 

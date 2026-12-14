@@ -17,6 +17,7 @@ from app.core.secrets_crypto import SecretsCryptoError, encrypt_secret
 from app.repositories.crm import CRMRepository, CRMRepositoryError
 from app.repositories.platform_admin import PlatformRepository, PlatformRepositoryError
 from app.services import channel_routing, tenant_runtime
+from app.services.tenant_assistant_prompts import ensure_default_tenant_assistant_prompts
 from app.services.role_permissions_sync import (
     compute_matrix_hash,
     parse_role_permissions_matrix,
@@ -1601,13 +1602,6 @@ def _build_default_tenant_config(*, calendar_resource_id: str) -> dict[str, Any]
         webchat_cfg["inactivity_minutes"] = settings.webchat_inactivity_minutes
     elif settings.webchat_inactivity_hours is not None:
         webchat_cfg["inactivity_minutes"] = settings.webchat_inactivity_hours * 60
-    assistant_id = settings.openai_webchat_assistant_id or settings.openai_assistant_id
-    if assistant_id:
-        webchat_cfg["assistant_id"] = assistant_id
-    prompt_version = settings.openai_prompt_webchat_version or settings.openai_prompt_version
-    if prompt_version:
-        webchat_cfg["prompt_version"] = prompt_version
-
     whatsapp_cfg: dict[str, Any] = {
         "provider": "meta",
         "templates": {},
@@ -2660,6 +2654,7 @@ async def create_tenant(
             current_config=current_config or {},
         )
         await repo.set_organizacion_config(organizacion_id=tenant_id, config=merged_config)
+        await ensure_default_tenant_assistant_prompts(repo=repo, organizacion_id=tenant_id)
         await _create_internal_billing_account_for_tenant(
             repo=repo,
             tenant_id=tenant_id,
@@ -2803,6 +2798,7 @@ async def create_tenant_with_admin(
                 current_config=current_config or {},
             )
             await repo.set_organizacion_config(organizacion_id=tenant_id, config=merged_config)
+            await ensure_default_tenant_assistant_prompts(repo=repo, organizacion_id=tenant_id)
             await _create_internal_billing_account_for_tenant(
                 repo=repo,
                 tenant_id=tenant_id,

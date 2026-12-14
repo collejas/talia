@@ -307,6 +307,7 @@ export default async function SettingsVariablesPage({
   const config = data ? asRecord(data.config ?? {}) ?? {} : {}
   const webchatConfig = getNestedRecord(config, "webchat") ?? {}
   type AssistantProfile = {
+    prompt_id?: string | null; prompt_version?: number | null
     instructions: string; model?: string | null; models: string[]; reasoning_effort?: string | null
     verbosity?: string | null; response_format: string; store: boolean; tools: string[]
     enabled_tools: string[]; file_search_vector_stores?: string[]
@@ -321,6 +322,8 @@ export default async function SettingsVariablesPage({
   const whatsappAssistantProfile = whatsappAssistant.ok ? whatsappAssistant.data : profileDefaults
   const whatsappProspeccionAssistantProfile = whatsappProspeccionAssistant.ok ? whatsappProspeccionAssistant.data : profileDefaults
   const toAssistantRequestSettings = (profile: AssistantProfile): AssistantRequestSettings => ({
+    promptId: profile.prompt_id,
+    promptVersion: profile.prompt_version,
     instructions: profile.instructions,
     model: profile.model ?? "",
     models: profile.models,

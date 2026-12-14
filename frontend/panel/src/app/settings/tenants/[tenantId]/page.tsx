@@ -527,6 +527,7 @@ export default async function TenantDetailSettingsPage({ params }: { params: Pro
             <TabsContent value="webchat" className="pt-4">
               <TenantWebchatSettings
                 tenantId={tenantId}
+                showAssistantPromptSettings={false}
                 initialValues={{
                   enabled: webchatEnabled,
                   assistant_id: getNestedString(webchatConfig, "assistant_id") ?? "",
@@ -577,10 +578,11 @@ export default async function TenantDetailSettingsPage({ params }: { params: Pro
               <TenantWhatsAppSettings
                 tenantId={tenantId}
                 initialValues={whatsappInitialValues}
+                showAssistantPromptSettings={false}
               />
             </TabsContent>
             <TabsContent value="whatsapp-prosp" className="pt-4">
-              <TenantWhatsAppProspeccionSettings tenantId={tenantId} initialValues={whatsappInitialValues} />
+              <TenantWhatsAppProspeccionSettings tenantId={tenantId} initialValues={whatsappInitialValues} showAssistantPromptSettings={false} />
             </TabsContent>
             <TabsContent value="messenger" className="pt-4">
               <TenantMessengerSettings

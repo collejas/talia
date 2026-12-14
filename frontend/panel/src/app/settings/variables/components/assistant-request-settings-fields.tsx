@@ -6,6 +6,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { useState } from "react"
 
 export type AssistantRequestSettings = {
+  promptId?: string | null
+  promptVersion?: number | null
   instructions: string
   model: string
   models: string[]
@@ -37,19 +39,20 @@ export function AssistantRequestSettingsFields({
         : []
   const supportsVerbosity = selectedModel.startsWith("gpt-5.") || selectedModel.startsWith("gpt-6")
   if (!settings.models.length) {
-    return <section className="rounded-lg border border-border/60 p-4 text-sm text-muted-foreground">Guarda primero un perfil local válido para cargar sus opciones de Responses API.</section>
+    return <section className="rounded-lg border border-border/60 p-4 text-sm text-muted-foreground">No hay un perfil de asistente asignado. Solicita al administrador inicializar la configuración del tenant.</section>
   }
   return (
     <section className="space-y-4 rounded-lg border border-border/60 p-4 md:col-span-2">
       <div className="space-y-1">
         <p className="text-sm font-medium">{title}</p>
-        <p className="text-xs text-muted-foreground">Esta configuración se guarda para el tenant y se envía en cada solicitud de Responses API.</p>
+        <p className="text-xs text-muted-foreground">Esta configuración se guarda para el tenant y se envía en cada solicitud de Responses API. Cada guardado publica una nueva versión y conserva la anterior.</p>
+        {settings.promptId ? <p className="text-xs text-muted-foreground">{settings.promptId.startsWith("pmpt_") ? "ID heredado de OpenAI" : "ID interno de Talia"}: <code>{settings.promptId}</code> · versión {settings.promptVersion ?? "—"}</p> : null}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor={`${prefix}_assistant_model`}>Modelo</Label>
           <Select name={`${prefix}_assistant_model`} defaultValue={settings.model || undefined} onValueChange={setSelectedModel} disabled={!settings.models.length}>
-            <SelectTrigger id={`${prefix}_assistant_model`}><SelectValue placeholder="Guarda primero el perfil local" /></SelectTrigger>
+            <SelectTrigger id={`${prefix}_assistant_model`}><SelectValue placeholder="Selecciona un modelo" /></SelectTrigger>
             <SelectContent>{settings.models.map((model) => <SelectItem key={model} value={model}>{model}</SelectItem>)}</SelectContent>
           </Select>
         </div>

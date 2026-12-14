@@ -127,7 +127,7 @@ async function saveAssistantRequestConfig(
     store: formData.has(`${prefix}_assistant_store`),
     enabled_tools: formData.getAll(`${prefix}_assistant_tools`).filter((value): value is string => typeof value === "string"),
   }
-  if (configuration.instructions.length > 100_000) throw new Error("Las instrucciones exceden el límite de 100,000 caracteres.")
+  if (configuration.instructions.length > 50_000) throw new Error("Las instrucciones exceden el límite de 50,000 caracteres.")
   const response = await callCrmApi<{ ok: boolean }>("/tenant/me/assistant-profile", {
     method: "PUT",
     organizacionId: null,
