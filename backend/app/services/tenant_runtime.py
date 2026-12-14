@@ -66,6 +66,7 @@ class WebchatRuntimeSettings:
     openai_api_key: str | None
     assistant_id: str | None
     prompt_version: str | None
+    assistant_instructions: str | None
     inactivity_minutes: int | None
     project_id: str | None
     location_href: str | None
@@ -581,6 +582,7 @@ async def get_webchat_runtime_settings(*, organizacion_id: UUID) -> WebchatRunti
         openai_api_key=openai_api_key,
         assistant_id=assistant_id,
         prompt_version=prompt_version,
+        assistant_instructions=_coerce_str_or_none(webchat.get("assistant_instructions")),
         inactivity_minutes=inactivity_minutes,
         project_id=project_id,
         location_href=location_href,
@@ -1290,6 +1292,8 @@ class WhatsappRuntimeSettings:
     assistant_id: str | None
     prompt_id: str | None
     prompt_version: str | None
+    assistant_instructions: str | None
+    prospeccion_assistant_instructions: str | None
     welcome_document_enabled: bool
     welcome_document_prompt_version: str | None
     simple_greeting: str | None
@@ -1345,6 +1349,8 @@ class WhatsappRuntimeSettings:
             assistant_id=settings.whatsapp_assistant_id,
             prompt_id=settings.whatsapp_prompt_id,
             prompt_version=settings.whatsapp_prompt_version or settings.openai_prompt_version,
+            assistant_instructions=None,
+            prospeccion_assistant_instructions=None,
             welcome_document_enabled=bool(settings.whatsapp_welcome_document_prompt_version),
             welcome_document_prompt_version=settings.whatsapp_welcome_document_prompt_version,
             simple_greeting=None,
@@ -1435,6 +1441,7 @@ async def get_whatsapp_runtime_settings(
     prompt_version = _coerce_str_or_none(whatsapp_cfg.get("prompt_version"))
     if prompt_version is not None:
         settings_payload.prompt_version = prompt_version
+    settings_payload.assistant_instructions = _coerce_str_or_none(whatsapp_cfg.get("assistant_instructions"))
 
     tenant_welcome_prompt_version = _coerce_str_or_none(
         whatsapp_cfg.get("welcome_document_prompt_version")
@@ -1575,6 +1582,9 @@ async def get_whatsapp_runtime_settings(
     prospeccion_prompt_version = _coerce_str_or_none(prospeccion_cfg.get("prompt_version"))
     if prospeccion_prompt_version is not None:
         settings_payload.prospeccion_prompt_version = prospeccion_prompt_version
+    settings_payload.prospeccion_assistant_instructions = _coerce_str_or_none(
+        prospeccion_cfg.get("assistant_instructions")
+    )
     prospeccion_templates_raw = templates.get("prospeccion")
     prospeccion_templates: list[str] = []
     if isinstance(prospeccion_templates_raw, list):

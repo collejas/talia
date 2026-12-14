@@ -383,6 +383,8 @@ export async function updateWebchatSettingsAction(_: CrudActionState, formData: 
     const escalateMinutesRaw = getText(formData, "webchat_escalate_minutes")
 
     const webchatAlias = getText(formData, "webchat_alias")
+    const assistantInstructions = getText(formData, "webchat_assistant_instructions")
+    if (assistantInstructions.length > 100_000) throw new Error("Las instrucciones de Webchat exceden el límite de 100,000 caracteres.")
 
     const getResp = await callCrmApi<{
       ok: boolean
@@ -403,6 +405,7 @@ export async function updateWebchatSettingsAction(_: CrudActionState, formData: 
     const webchatPatch: Record<string, unknown> = {}
     if (assistantId) webchatPatch.assistant_id = assistantId
     if (promptVersion) webchatPatch.prompt_version = promptVersion
+    if (formData.has("webchat_assistant_instructions")) webchatPatch.assistant_instructions = assistantInstructions
     const inactivityMinutes = parseNumber(inactivityMinutesRaw)
     if (inactivityMinutes !== undefined) {
       webchatPatch.inactivity_minutes = inactivityMinutes
@@ -767,6 +770,11 @@ export async function updateWhatsAppSettingsAction(_: CrudActionState, formData:
     const sendSellerDataToCustomer = formData.has("whatsapp_send_seller_data_to_customer")
     const promptId = getText(formData, "whatsapp_prompt_id")
     const promptVersion = getText(formData, "whatsapp_prompt_version")
+    const assistantInstructions = getText(formData, "whatsapp_assistant_instructions")
+    const prospeccionInstructions = getText(formData, "whatsapp_prospeccion_assistant_instructions")
+    if (assistantInstructions.length > 100_000 || prospeccionInstructions.length > 100_000) {
+      throw new Error("Las instrucciones de WhatsApp exceden el límite de 100,000 caracteres.")
+    }
     const welcomeDocumentEnabled = formData.has("whatsapp_welcome_document_enabled")
     const simpleGreeting = getText(formData, "whatsapp_simple_greeting")
     if (simpleGreeting.length > 500) throw new Error("El saludo rápido no puede exceder 500 caracteres.")
@@ -809,6 +817,7 @@ export async function updateWhatsAppSettingsAction(_: CrudActionState, formData:
     if (provider === "twilio" || provider === "meta") whatsappPatch.provider = provider
     if (promptId) whatsappPatch.prompt_id = promptId
     if (promptVersion) whatsappPatch.prompt_version = promptVersion
+    if (formData.has("whatsapp_assistant_instructions")) whatsappPatch.assistant_instructions = assistantInstructions
     whatsappPatch.welcome_document_enabled = welcomeDocumentEnabled
     whatsappPatch.simple_greeting = simpleGreeting
     if (locationHref) whatsappPatch.location_href = locationHref
@@ -855,6 +864,9 @@ export async function updateWhatsAppSettingsAction(_: CrudActionState, formData:
     const prospeccionPatch: Record<string, unknown> = {}
     if (prospeccionPromptId) prospeccionPatch.prompt_id = prospeccionPromptId
     if (prospeccionPromptVersion) prospeccionPatch.prompt_version = prospeccionPromptVersion
+    if (formData.has("whatsapp_prospeccion_assistant_instructions")) {
+      prospeccionPatch.assistant_instructions = prospeccionInstructions
+    }
     if (manageWhatsProspInDb) {
       prospeccionPatch.send_seller_data_to_customer = prospeccionSendSellerData
       prospeccionPatch.followup_enabled = prospeccionFollowupEnabled

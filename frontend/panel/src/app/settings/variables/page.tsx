@@ -304,6 +304,16 @@ export default async function SettingsVariablesPage({
     : null
   const config = data ? asRecord(data.config ?? {}) ?? {} : {}
   const webchatConfig = getNestedRecord(config, "webchat") ?? {}
+  type AssistantProfile = { instructions: string; model?: string | null; tools: string[] }
+  const profileDefaults: AssistantProfile = { instructions: "", model: null, tools: [] }
+  const [webchatAssistant, whatsappAssistant, whatsappProspeccionAssistant] = await Promise.all([
+    callCrmApi<AssistantProfile>("/tenant/me/assistant-profile?channel=webchat", { organizacionId: null, withUserToken: true }),
+    callCrmApi<AssistantProfile>("/tenant/me/assistant-profile?channel=whatsapp&flow=attention", { organizacionId: null, withUserToken: true }),
+    callCrmApi<AssistantProfile>("/tenant/me/assistant-profile?channel=whatsapp&flow=prospeccion", { organizacionId: null, withUserToken: true }),
+  ])
+  const webchatAssistantProfile = webchatAssistant.ok ? webchatAssistant.data : profileDefaults
+  const whatsappAssistantProfile = whatsappAssistant.ok ? whatsappAssistant.data : profileDefaults
+  const whatsappProspeccionAssistantProfile = whatsappProspeccionAssistant.ok ? whatsappProspeccionAssistant.data : profileDefaults
   const webchatCalendar = getNestedRecord(webchatConfig, "calendar") ?? {}
   const webchatRoute = routes.find((r) => r.canal === "webchat")?.clave ?? ""
   const features = getNestedRecord(config, "features")
@@ -361,6 +371,9 @@ export default async function SettingsVariablesPage({
     ) ?? false,
     whatsapp_prompt_id: getNestedString(whatsappConfig, "prompt_id"),
     whatsapp_prompt_version: getNestedString(whatsappConfig, "prompt_version"),
+    whatsapp_assistant_instructions: whatsappAssistantProfile.instructions,
+    whatsapp_assistant_model: whatsappAssistantProfile.model ?? undefined,
+    whatsapp_assistant_tools: whatsappAssistantProfile.tools,
     whatsapp_welcome_document_enabled: getNestedBoolean(whatsappConfig, "welcome_document_enabled")
       ?? Boolean(getNestedString(whatsappConfig, "welcome_document_prompt_version")),
     whatsapp_simple_greeting: getNestedString(whatsappConfig, "simple_greeting"),
@@ -409,6 +422,9 @@ export default async function SettingsVariablesPage({
     whatsapp_template_prospeccion_sids: (getNestedStringArray(whatsappTemplates, "prospeccion") ?? []).join("\n"),
     whatsapp_prospeccion_prompt_id: getNestedString(whatsappProspeccionConfig, "prompt_id"),
     whatsapp_prospeccion_prompt_version: getNestedString(whatsappProspeccionConfig, "prompt_version"),
+    whatsapp_prospeccion_assistant_instructions: whatsappProspeccionAssistantProfile.instructions,
+    whatsapp_prospeccion_assistant_model: whatsappProspeccionAssistantProfile.model ?? undefined,
+    whatsapp_prospeccion_assistant_tools: whatsappProspeccionAssistantProfile.tools,
     whatsapp_prospeccion_send_seller_data_to_customer:
       getNestedBoolean(whatsappProspeccionConfig, "send_seller_data_to_customer")
       ?? getNestedBoolean(whatsappConfig, "send_seller_data_to_customer")
@@ -551,6 +567,9 @@ export default async function SettingsVariablesPage({
                       enabled: webchatEnabled,
                       assistant_id: getNestedString(webchatConfig, "assistant_id") ?? "",
                       prompt_version: getNestedString(webchatConfig, "prompt_version") ?? "",
+                      assistant_instructions: webchatAssistantProfile.instructions,
+                      assistant_model: webchatAssistantProfile.model ?? undefined,
+                      assistant_tools: webchatAssistantProfile.tools,
                       inactivity_minutes:
                         getNestedNumber(webchatConfig, "inactivity_minutes") ??
                         (() => {

@@ -4303,6 +4303,14 @@ async def _generate_assistant_reply(
             },
         )
         raise RuntimeError("whatsapp_local_profile_not_configured")
+    if profile:
+        tenant_instructions = (
+            whatsapp_settings.prospeccion_assistant_instructions
+            if prospeccion_mode
+            else whatsapp_settings.assistant_instructions
+        )
+        if tenant_instructions:
+            profile = {**profile, "instructions": tenant_instructions}
     available_tools = profile["tools"] if profile else (assistant_spec.tools if assistant_spec else [])
     filtered_assistant_tools = (
         filter_assistant_tools(

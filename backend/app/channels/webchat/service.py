@@ -3111,6 +3111,7 @@ async def handle_message(
     runtime_openai_project_id: str | None = None
     runtime_assistant_id: str | None = None
     runtime_prompt_version: str | None = None
+    runtime_assistant_instructions: str | None = None
     runtime_location_href: str | None = None
     if organizacion_hint:
         runtime_started = time.perf_counter()
@@ -3131,6 +3132,7 @@ async def handle_message(
                 runtime_openai_project_id = rt.project_id
                 runtime_assistant_id = rt.assistant_id
                 runtime_prompt_version = rt.prompt_version
+                runtime_assistant_instructions = rt.assistant_instructions
                 runtime_location_href = rt.location_href
                 if rt.inactivity_minutes is not None:
                     runtime_inactivity_minutes = rt.inactivity_minutes
@@ -3694,7 +3696,11 @@ async def append_manual_agent_context(
             "Nota interna: si recibes una nota del agente humano, no generes una respuesta "
             "para el visitante; únicamente incorpora su contenido al contexto."
         )
-        request_kwargs["instructions"] = f"{local_profile['instructions']}\n\n{note}".strip()
+        effective_instructions = (
+            runtime_settings.assistant_instructions if runtime_settings and runtime_settings.assistant_instructions
+            else local_profile["instructions"]
+        )
+        request_kwargs["instructions"] = f"{effective_instructions}\n\n{note}".strip()
         filtered_tools = filter_assistant_tools(
             local_profile["tools"],
             catalog_inmobiliario_enabled=catalog_inmobiliario_enabled,
@@ -4258,7 +4264,7 @@ async def _run_assistant_turn(
         if local_profile:
             payload: dict[str, Any] = {
                 "model": local_profile["model"],
-                "instructions": local_profile["instructions"],
+                "instructions": runtime_assistant_instructions or local_profile["instructions"],
                 "text": {"format": {"type": "text"}},
             }
             if include_tools and filtered_tools:
