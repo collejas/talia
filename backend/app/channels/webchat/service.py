@@ -3112,6 +3112,7 @@ async def handle_message(
     runtime_assistant_id: str | None = None
     runtime_prompt_version: str | None = None
     runtime_assistant_instructions: str | None = None
+    runtime_assistant_request: dict[str, Any] = {}
     runtime_location_href: str | None = None
     if organizacion_hint:
         runtime_started = time.perf_counter()
@@ -3133,6 +3134,9 @@ async def handle_message(
                 runtime_assistant_id = rt.assistant_id
                 runtime_prompt_version = rt.prompt_version
                 runtime_assistant_instructions = rt.assistant_instructions
+                runtime_assistant_request = dict(rt.assistant_request)
+                if rt.assistant_instructions and not runtime_assistant_request.get("instructions"):
+                    runtime_assistant_request["instructions"] = rt.assistant_instructions
                 runtime_location_href = rt.location_href
                 if rt.inactivity_minutes is not None:
                     runtime_inactivity_minutes = rt.inactivity_minutes
@@ -3181,6 +3185,8 @@ async def handle_message(
     openai_conversation_id = registration.get("openai_conversation_id") or conversation_meta.get(
         "openai_conversation_id"
     )
+    if runtime_assistant_request.get("store") is False:
+        openai_conversation_id = None
     manual_mode = bool(conversation_meta.get("manual_override"))
     metadata = schemas.MessageMetadata(
         conversation_id=str(conversation_id),
@@ -3393,7 +3399,10 @@ async def handle_message(
             context=context,
             user_message=payload,
             openai_conversation_id=openai_conversation_id,
-            previous_response_id=conversation_meta.get("last_response_id"),
+            previous_response_id=(
+                None if runtime_assistant_request.get("store") is False
+                else conversation_meta.get("last_response_id")
+            ),
             organizacion_id=resolved_organizacion_id,
             catalog_inmobiliario_enabled=catalog_inmobiliario_enabled,
             catalog_no_inmobiliario_enabled=catalog_no_inmobiliario_enabled,
@@ -3403,6 +3412,7 @@ async def handle_message(
             inbound_message_id=inbound_message_id,
             runtime_location_href=runtime_location_href,
             inventory_context_text=inventory_context_text,
+            assistant_request=runtime_assistant_request,
         )
         _record_stage_timing(stage_timings, "assistant_generation_ms", assistant_generation_started)
         assistant_debug_timings = side_effects.get("assistant_debug_timings")
@@ -3594,6 +3604,12 @@ async def append_manual_agent_context(
                 extra={"organizacion_id": str(org_uuid), "error": str(exc)},
             )
             return
+    if runtime_settings and runtime_settings.assistant_request.get("store") is False:
+        logger.info(
+            "webchat.manual_context_retained_in_local_history",
+            extra={"conversation_id": str(conversation_id)},
+        )
+        return
     assistant = _resolve_webchat_assistant(
         runtime_settings.assistant_id if runtime_settings else None,
         runtime_settings.prompt_version if runtime_settings else None,
@@ -3696,10 +3712,16 @@ async def append_manual_agent_context(
             "Nota interna: si recibes una nota del agente humano, no generes una respuesta "
             "para el visitante; únicamente incorpora su contenido al contexto."
         )
-        effective_instructions = (
-            runtime_settings.assistant_instructions if runtime_settings and runtime_settings.assistant_instructions
-            else local_profile["instructions"]
-        )
+        request_config = runtime_settings.assistant_request if runtime_settings else {}
+        effective_instructions = request_config.get("instructions") or (
+            runtime_settings.assistant_instructions if runtime_settings else None
+        ) or local_profile["instructions"]
+        if isinstance(request_config.get("model"), str):
+            local_profile["model"] = request_config["model"]
+        if isinstance(request_config.get("reasoning"), dict):
+            local_profile["reasoning"] = request_config["reasoning"]
+        if isinstance(request_config.get("text"), dict):
+            local_profile["text"] = request_config["text"]
         request_kwargs["instructions"] = f"{effective_instructions}\n\n{note}".strip()
         filtered_tools = filter_assistant_tools(
             local_profile["tools"],
@@ -3708,7 +3730,10 @@ async def append_manual_agent_context(
         )
         if filtered_tools:
             request_kwargs["tools"] = filtered_tools
-        request_kwargs["text"] = {"format": {"type": "text"}}
+        request_kwargs["text"] = local_profile.get("text") or {"format": {"type": "text"}}
+        if isinstance(local_profile.get("reasoning"), dict):
+            request_kwargs["reasoning"] = local_profile["reasoning"]
+        request_kwargs["store"] = request_config.get("store", True)
     else:
         if not assistant_spec:
             return
@@ -3933,6 +3958,7 @@ async def _run_assistant_turn(
     inbound_message_id: str | None = None,
     runtime_location_href: str | None = None,
     inventory_context_text: str | None = None,
+    assistant_request: dict[str, Any] | None = None,
 ) -> tuple[str | None, dict[str, Any], list[str], list[str], str | None, dict[str, Any]]:
     """Gestiona la interacción con OpenAI y la resolución de tool calls."""
     local_profile = (
@@ -3954,6 +3980,22 @@ async def _run_assistant_turn(
             },
         )
         raise RuntimeError("webchat_local_profile_not_configured")
+    assistant_request = assistant_request or {}
+    if local_profile:
+        effective_profile = dict(local_profile)
+        effective_instructions = assistant_request.get("instructions") or assistant_request.get("assistant_instructions")
+        if isinstance(effective_instructions, str) and effective_instructions.strip():
+            effective_profile["instructions"] = effective_instructions
+        if isinstance(assistant_request.get("model"), str):
+            effective_profile["model"] = assistant_request["model"]
+        if isinstance(assistant_request.get("reasoning"), dict):
+            effective_profile["reasoning"] = assistant_request["reasoning"]
+        elif "reasoning" in assistant_request:
+            effective_profile.pop("reasoning", None)
+        if isinstance(assistant_request.get("text"), dict):
+            effective_profile["text"] = assistant_request["text"]
+        effective_profile["store"] = assistant_request.get("store", local_profile.get("store", True))
+        local_profile = effective_profile
 
     debug_timings: dict[str, float] = {}
     metadata_payload = {
@@ -4234,6 +4276,22 @@ async def _run_assistant_turn(
             ],
         }
     )
+    if assistant_request.get("store") is False and context.conversation_id:
+        try:
+            history_rows = await storage.fetch_recent_messages(conversation_id=context.conversation_id, limit=20)
+            for row in history_rows:
+                if str(row.get("id") or "") == str(inbound_message_id or ""):
+                    continue
+                text_value = row.get("texto")
+                if not isinstance(text_value, str) or not text_value.strip():
+                    continue
+                direction = str(row.get("direccion") or "").lower()
+                base_input.insert(len(base_input), {
+                    "role": "user" if direction in {"entrante", "inbound", "incoming"} else "assistant",
+                    "content": text_value,
+                })
+        except storage.StorageError as exc:
+            logger.warning("webchat.stateless_history_fetch_failed", extra={"conversation_id": context.conversation_id, "error": str(exc)})
     base_input.append(
         {
             "role": "user",
@@ -4244,7 +4302,7 @@ async def _run_assistant_turn(
     max_output_tokens = 900 if wants_detail else 500
     request_kwargs: dict[str, Any] = {
         "input": base_input,
-        "store": True,
+        "store": assistant_request.get("store", True) is not False,
         "max_output_tokens": max_output_tokens,
         "temperature": 0.4,
     }
@@ -4259,14 +4317,24 @@ async def _run_assistant_turn(
         catalog_no_inmobiliario_enabled=catalog_no_inmobiliario_enabled,
         agenda_enabled=agenda_enabled,
     )
+    enabled_tool_names = assistant_request.get("enabled_tools")
+    if isinstance(enabled_tool_names, list):
+        enabled_tool_names = {str(name) for name in enabled_tool_names}
+        filtered_tools = [
+            tool for tool in filtered_tools
+            if str(tool.get("name") or "file_search") in enabled_tool_names
+        ]
 
     def _build_request_template(*, include_tools: bool = True) -> dict[str, Any]:
         if local_profile:
             payload: dict[str, Any] = {
                 "model": local_profile["model"],
-                "instructions": runtime_assistant_instructions or local_profile["instructions"],
-                "text": {"format": {"type": "text"}},
+                "instructions": local_profile["instructions"],
+                "text": local_profile.get("text") or {"format": {"type": "text"}},
+                "store": local_profile.get("store", True),
             }
+            if isinstance(local_profile.get("reasoning"), dict):
+                payload["reasoning"] = local_profile["reasoning"]
             if include_tools and filtered_tools:
                 payload["tools"] = filtered_tools
             return payload
@@ -4350,11 +4418,20 @@ async def _run_assistant_turn(
             "tool_choice": "none",
         }
         guard_retry_kwargs.update(_build_request_template(include_tools=False))
+        if assistant_request.get("store") is False:
+            prior_output = result.response.get("output") if isinstance(result.response, dict) else []
+            guard_retry_kwargs["input"] = [
+                *base_input,
+                *(prior_output if isinstance(prior_output, list) else []),
+                *guard_retry_kwargs["input"],
+            ]
         if assistant.is_prompt:
             guard_retry_kwargs.pop("temperature", None)
         if sanitized_metadata:
             guard_retry_kwargs["metadata"] = sanitized_metadata
-        if result.conversation_id:
+        if assistant_request.get("store") is False:
+            pass
+        elif result.conversation_id:
             guard_retry_kwargs["conversation"] = result.conversation_id
         elif result.response_id:
             guard_retry_kwargs["previous_response_id"] = result.response_id

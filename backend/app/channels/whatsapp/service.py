@@ -3281,6 +3281,16 @@ async def handle_incoming_message(
     previous_response_id = conversation_meta.get("last_response_id")
     if not openai_conversation_id:
         openai_conversation_id = conversation_meta.get("openai_conversation_id")
+    active_assistant_request = (
+        whatsapp_settings.prospeccion_assistant_request
+        if is_prospeccion_mode
+        else whatsapp_settings.assistant_request
+    )
+    store_openai_response = active_assistant_request.get("store", True) is not False
+    if not store_openai_response:
+        # Con store=false la app reconstruye el contexto con su propio historial.
+        openai_conversation_id = None
+        previous_response_id = None
     metadata_payload = _build_whatsapp_openai_metadata_payload(
         conversation_id=conversation_id,
         persona_id=persona_id,
@@ -4303,14 +4313,29 @@ async def _generate_assistant_reply(
             },
         )
         raise RuntimeError("whatsapp_local_profile_not_configured")
+    assistant_request = (
+        whatsapp_settings.prospeccion_assistant_request
+        if prospeccion_mode
+        else whatsapp_settings.assistant_request
+    )
+    store_openai_response = assistant_request.get("store", True) is not False
     if profile:
-        tenant_instructions = (
+        tenant_instructions = assistant_request.get("instructions") or (
             whatsapp_settings.prospeccion_assistant_instructions
             if prospeccion_mode
             else whatsapp_settings.assistant_instructions
         )
+        profile = {**profile, "store": assistant_request.get("store", profile.get("store", True))}
         if tenant_instructions:
-            profile = {**profile, "instructions": tenant_instructions}
+            profile["instructions"] = tenant_instructions
+        if isinstance(assistant_request.get("model"), str):
+            profile["model"] = assistant_request["model"]
+        if isinstance(assistant_request.get("reasoning"), dict):
+            profile["reasoning"] = assistant_request["reasoning"]
+        elif "reasoning" in assistant_request:
+            profile.pop("reasoning", None)
+        if isinstance(assistant_request.get("text"), dict):
+            profile["text"] = assistant_request["text"]
     available_tools = profile["tools"] if profile else (assistant_spec.tools if assistant_spec else [])
     filtered_assistant_tools = (
         filter_assistant_tools(
@@ -4322,6 +4347,13 @@ async def _generate_assistant_reply(
         if available_tools
         else []
     )
+    enabled_tool_names = assistant_request.get("enabled_tools")
+    if isinstance(enabled_tool_names, list):
+        enabled_tool_names = {str(name) for name in enabled_tool_names}
+        filtered_assistant_tools = [
+            tool for tool in filtered_assistant_tools
+            if str(tool.get("name") or "file_search") in enabled_tool_names
+        ]
     context_payload: dict[str, Any] | None = None
     try:
         context_fetch_started = time.perf_counter()
@@ -4789,6 +4821,7 @@ async def _generate_assistant_reply(
             payload = dict(profile)
             payload["instructions"] = profile["instructions"].replace("{{conversacion_id}}", conversation_id)
             payload["tools"] = filtered_assistant_tools if include_tools else []
+            payload.pop("enabled_tools", None)
             return payload
         if assistant.is_prompt:
             raise RuntimeError("whatsapp_local_profile_not_configured")
@@ -4907,16 +4940,20 @@ async def _generate_assistant_reply(
                     ],
                 }
             ],
-            "store": True,
+            "store": store_openai_response,
             "max_output_tokens": 800,
             "temperature": 0.2,
             "metadata": metadata_payload,
             "tool_choice": "none",
         }
         retry_kwargs.update(_build_request_template(include_tools=False))
+        if not store_openai_response:
+            retry_kwargs["input"] = [*initial_input, *retry_kwargs["input"]]
         if assistant.is_prompt:
             retry_kwargs.pop("temperature", None)
-        if response_conversation_id or openai_conversation_id:
+        if not store_openai_response:
+            pass
+        elif response_conversation_id or openai_conversation_id:
             retry_kwargs["conversation"] = response_conversation_id or openai_conversation_id
         elif response_id or previous_response_id:
             retry_kwargs["previous_response_id"] = response_id or previous_response_id
@@ -4948,7 +4985,7 @@ async def _generate_assistant_reply(
                     ],
                 },
             ],
-            "store": True,
+            "store": store_openai_response,
             "max_output_tokens": 800,
             "temperature": 0.2,
             "metadata": metadata_payload,

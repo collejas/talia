@@ -38,6 +38,16 @@ import {
 } from "./actions"
 import { TenantFiscalAddressFields } from "./tenant-fiscal-address-fields"
 import { RequiredLabel } from "@/components/ui/required-label"
+import { AssistantRequestSettingsFields, type AssistantRequestSettings } from "@/app/settings/variables/components/assistant-request-settings-fields"
+
+const emptyAssistantRequestSettings: AssistantRequestSettings = {
+  instructions: "",
+  model: "",
+  models: [],
+  store: true,
+  tools: [],
+  enabledTools: [],
+}
 
 export type TenantSettingsActions = {
   updateTenantConfigAction: CrudActionHandler
@@ -1081,9 +1091,7 @@ type WebchatInitialValues = {
   reengage_max_attempts?: number
   escalate_minutes?: number
   webchat_alias?: string
-  assistant_instructions?: string
-  assistant_model?: string
-  assistant_tools?: string[]
+  assistant_request?: AssistantRequestSettings
 }
 
 type CalendarInitialValues = {
@@ -1127,9 +1135,7 @@ export type WhatsAppInitialValues = {
   whatsapp_send_seller_data_to_customer?: boolean
   whatsapp_prompt_id?: string
   whatsapp_prompt_version?: string
-  whatsapp_assistant_instructions?: string
-  whatsapp_assistant_model?: string
-  whatsapp_assistant_tools?: string[]
+  whatsapp_assistant_request?: AssistantRequestSettings
   whatsapp_welcome_document_enabled?: boolean
   whatsapp_simple_greeting?: string
   whatsapp_location_href?: string
@@ -1158,9 +1164,7 @@ export type WhatsAppInitialValues = {
   whatsapp_template_prospeccion_sids?: string
   whatsapp_prospeccion_prompt_id?: string
   whatsapp_prospeccion_prompt_version?: string
-  whatsapp_prospeccion_assistant_instructions?: string
-  whatsapp_prospeccion_assistant_model?: string
-  whatsapp_prospeccion_assistant_tools?: string[]
+  whatsapp_prospeccion_assistant_request?: AssistantRequestSettings
   whatsapp_prospeccion_send_seller_data_to_customer?: boolean
   whatsapp_prospeccion_followup_enabled?: boolean
   whatsapp_prospeccion_inactivity_minutes?: number
@@ -1312,11 +1316,7 @@ export function TenantWebchatSettings({
             />
           </div>
 
-          <div className="space-y-2 md:col-span-2">
-            <Label htmlFor="webchat_assistant_instructions">Instrucciones del asistente</Label>
-            <Textarea id="webchat_assistant_instructions" name="webchat_assistant_instructions" defaultValue={initialValues.assistant_instructions ?? ""} className="min-h-[320px] font-mono text-xs" />
-            <p className="text-xs text-muted-foreground">Se guarda para este tenant y reemplaza las instrucciones del perfil local. Modelo y herramientas aprobadas: {initialValues.assistant_model ?? "sin perfil seleccionado"}{initialValues.assistant_tools?.length ? ` · ${initialValues.assistant_tools.join(", ")}` : ""}.</p>
-          </div>
+          <AssistantRequestSettingsFields prefix="webchat" title="Configuración del asistente Webchat" settings={initialValues.assistant_request ?? emptyAssistantRequestSettings} />
 
           <div className="space-y-2">
             <Label htmlFor="webchat_inactivity_minutes">Tiempo de espera</Label>
@@ -2425,11 +2425,7 @@ function TenantWhatsAppSettingsForm({
                 defaultValue={initialValues.whatsapp_prompt_version ?? ""}
               />
             </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="whatsapp_assistant_instructions">Instrucciones del asistente de Atención</Label>
-              <Textarea id="whatsapp_assistant_instructions" name="whatsapp_assistant_instructions" defaultValue={initialValues.whatsapp_assistant_instructions ?? ""} className="min-h-[320px] font-mono text-xs" />
-              <p className="text-xs text-muted-foreground">Texto efectivo guardado por tenant. Perfil base: {initialValues.whatsapp_assistant_model ?? "sin perfil seleccionado"}{initialValues.whatsapp_assistant_tools?.length ? ` · Herramientas: ${initialValues.whatsapp_assistant_tools.join(", ")}` : ""}.</p>
-            </div>
+            <AssistantRequestSettingsFields prefix="whatsapp" title="Configuración del asistente WhatsApp Atención" settings={initialValues.whatsapp_assistant_request ?? emptyAssistantRequestSettings} />
             <div className="flex items-start gap-3 md:col-span-2">
               <input
                 id="whatsapp_welcome_document_enabled"
@@ -2665,7 +2661,7 @@ function TenantWhatsAppProspeccionSettingsForm({
   initialValues: Pick<
     WhatsAppInitialValues,
     "whatsapp_template_prospeccion_sids" | "whatsapp_prospeccion_prompt_id" | "whatsapp_prospeccion_prompt_version"
-      | "whatsapp_prospeccion_assistant_instructions" | "whatsapp_prospeccion_assistant_model" | "whatsapp_prospeccion_assistant_tools"
+      | "whatsapp_prospeccion_assistant_request"
       | "whatsapp_prospeccion_send_seller_data_to_customer"
       | "whatsapp_prospeccion_followup_enabled" | "whatsapp_prospeccion_inactivity_minutes"
       | "whatsapp_prospeccion_reengage_minutes" | "whatsapp_prospeccion_reengage_max_attempts"
@@ -2727,11 +2723,7 @@ function TenantWhatsAppProspeccionSettingsForm({
               Si se deja vacío, el runtime intentará resolver la versión configurada por defecto.
             </p>
           </div>
-          <div className="space-y-2 md:col-span-2">
-            <Label htmlFor="whatsapp_prospeccion_assistant_instructions">Instrucciones del asistente de Prospección</Label>
-            <Textarea id="whatsapp_prospeccion_assistant_instructions" name="whatsapp_prospeccion_assistant_instructions" defaultValue={initialValues.whatsapp_prospeccion_assistant_instructions ?? ""} className="min-h-[320px] font-mono text-xs" />
-            <p className="text-xs text-muted-foreground">Texto guardado por tenant. Perfil base: {initialValues.whatsapp_prospeccion_assistant_model ?? "sin perfil seleccionado"}{initialValues.whatsapp_prospeccion_assistant_tools?.length ? ` · Herramientas: ${initialValues.whatsapp_prospeccion_assistant_tools.join(", ")}` : ""}.</p>
-          </div>
+          <AssistantRequestSettingsFields prefix="whatsapp_prospeccion" title="Configuración del asistente WhatsApp Prospección" settings={initialValues.whatsapp_prospeccion_assistant_request ?? emptyAssistantRequestSettings} />
         </div>
         <div className="rounded-lg border border-amber-200/70 bg-amber-50/50 p-4 space-y-4 dark:border-amber-900/50 dark:bg-amber-950/20">
           <div className="space-y-1">

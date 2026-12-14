@@ -138,6 +138,8 @@ async def run_tool_loop(
     """Ejecuta Responses API resolviendo function calls hasta obtener texto final."""
 
     request_kwargs = dict(initial_request)
+    store_responses = request_kwargs.get("store", True) is not False
+    stateless_history = list(request_kwargs.get("input") or [])
     # Preserva controles importantes entre iteraciones (después de function_call_output),
     # porque el loop reemplaza request_kwargs y, por defecto, perdería límites como
     # max_output_tokens/temperature, provocando respuestas largas o inconsistentes.
@@ -255,11 +257,18 @@ async def run_tool_loop(
             if call_id:
                 tool_call_ids.append(str(call_id))
 
-        request_kwargs = {"input": follow_up_inputs, "store": True}
-        if latest_conversation_id:
-            request_kwargs["conversation"] = latest_conversation_id
-        elif latest_response_id:
-            request_kwargs["previous_response_id"] = latest_response_id
+        if store_responses:
+            request_kwargs = {"input": follow_up_inputs, "store": True}
+            if latest_conversation_id:
+                request_kwargs["conversation"] = latest_conversation_id
+            elif latest_response_id:
+                request_kwargs["previous_response_id"] = latest_response_id
+        else:
+            # Responses sin almacenamiento deben reenviar la salida previa del
+            # modelo junto con los resultados de herramientas en cada iteración.
+            stateless_history.extend(output_items)
+            stateless_history.extend(follow_up_inputs)
+            request_kwargs = {"input": stateless_history, "store": False}
 
         # Reaplica prompt/model según el asistente configurado.
         request_kwargs.update(request_template())

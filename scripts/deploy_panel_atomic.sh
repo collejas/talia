@@ -92,9 +92,9 @@ rollback_if_needed() {
     ln -sfn "${PREV_RELEASE}" "${PANEL_CURRENT_LINK}" || true
     echo "[rollback] Reiniciando servicios tras rollback"
     if [[ "${RESTART_API}" == "1" ]]; then
-      sudo systemctl restart "${API_SERVICE}" || true
+      sudo /bin/systemctl restart "${API_SERVICE}" || true
     fi
-    sudo systemctl restart "${PANEL_SERVICE}" || true
+    sudo /bin/systemctl restart "${PANEL_SERVICE}" || true
   fi
 
   exit ${exit_code}
@@ -174,22 +174,21 @@ preflight_restart_permissions() {
   fi
 
   local required_checks=()
-  required_checks+=("sudo -n systemctl status ${PANEL_SERVICE}")
+  required_checks+=("${PANEL_SERVICE}")
   if [[ "${RESTART_API}" == "1" ]]; then
-    required_checks+=("sudo -n systemctl status ${API_SERVICE}")
+    required_checks+=("${API_SERVICE}")
   fi
 
-  local check
-  for check in "${required_checks[@]}"; do
-    if ! eval "${check}" >/dev/null 2>&1; then
-      echo "[deploy] ERROR no hay permisos sudo no-interactivos para reiniciar servicios."
-      echo "[deploy] Falta permiso para: ${check#sudo -n }"
-      echo "[deploy] Configura sudo NOPASSWD para status/restart de ${PANEL_SERVICE}${RESTART_API:+ y ${API_SERVICE}} o usa SKIP_RESTART=1."
+  local service
+  for service in "${required_checks[@]}"; do
+    if ! sudo -n -l /bin/systemctl restart "${service}" >/dev/null 2>&1; then
+      echo "[deploy] ERROR sudo no autoriza restart no-interactivo para ${service}."
+      echo "[deploy] Configura NOPASSWD para /bin/systemctl restart ${service} en sudoers."
       return 1
     fi
   done
 
-  if ! sudo -n systemctl daemon-reload >/dev/null 2>&1; then
+  if ! sudo -n /bin/systemctl daemon-reload >/dev/null 2>&1; then
     echo "[deploy] WARN no hay permiso NOPASSWD para systemctl daemon-reload."
     echo "[deploy] El deploy puede continuar, pero un cambio de unit file requerira recarga manual."
   fi
@@ -334,14 +333,14 @@ if [[ "${SKIP_RESTART}" == "1" ]]; then
 else
   if [[ "${RESTART_API}" == "1" ]]; then
     echo "[deploy] Reiniciando API + Panel"
-    sudo systemctl restart "${API_SERVICE}"
-    sudo systemctl is-active --quiet "${API_SERVICE}"
+    sudo /bin/systemctl restart "${API_SERVICE}"
+    sudo /bin/systemctl is-active --quiet "${API_SERVICE}"
     wait_for_api_health
   else
     echo "[deploy] Reiniciando solo Panel (API sin cambios)"
   fi
-  sudo systemctl restart "${PANEL_SERVICE}"
-  sudo systemctl is-active --quiet "${PANEL_SERVICE}"
+  sudo /bin/systemctl restart "${PANEL_SERVICE}"
+  sudo /bin/systemctl is-active --quiet "${PANEL_SERVICE}"
 fi
 
 if [[ -n "${CF_ZONE_ID:-}" && -n "${CF_API_TOKEN:-}" ]]; then
