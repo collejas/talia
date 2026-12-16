@@ -11599,6 +11599,7 @@ async def _ensure_oportunidad_cuenta(
         account_row = await repo.create_account(
             organizacion_id=organizacion_id,
             payload=account_payload,
+            creado_por_tipo="talia",
         )
     except CRMRepositoryError as exc:
         raise HTTPException(status_code=502, detail="cuenta_auto_create_failed") from exc

@@ -1363,6 +1363,30 @@ class CRMRepository:
         self._permission_context_cache: dict[str, Any] | None = None
         self._current_user_perm_cache: dict[str, bool] = {}
 
+    def _creator_fields_for_insert(
+        self,
+        *,
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None,
+        creado_por_usuario_id: UUID | None,
+    ) -> dict[str, str | None]:
+        """Valida el actor de altas que el backend ejecuta con service role.
+
+        Cuando existe JWT, proteger_autoria_crm() obtiene la identidad humana
+        desde auth.uid(). Sin JWT, el proceso interno debe declarar un actor.
+        """
+        if self._user_token:
+            return {}
+        if creado_por_tipo not in {"usuario_humano", "humano_externo", "talia"}:
+            raise CRMRepositoryError("crm_creator_required")
+        if creado_por_tipo == "usuario_humano" and creado_por_usuario_id is None:
+            raise CRMRepositoryError("crm_creator_user_id_required")
+        if creado_por_tipo != "usuario_humano" and creado_por_usuario_id is not None:
+            raise CRMRepositoryError("crm_creator_user_id_not_allowed")
+        return {
+            "creado_por_tipo": creado_por_tipo,
+            "creado_por_usuario_id": str(creado_por_usuario_id) if creado_por_usuario_id else None,
+        }
+
     async def list_accounts(
         self,
         *,
@@ -3522,9 +3546,12 @@ class CRMRepository:
         creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
         body = _normalize_account_type_payload({"organizacion_id": str(organizacion_id), **payload})
-        if creado_por_tipo:
-            body["creado_por_tipo"] = creado_por_tipo
-            body["creado_por_usuario_id"] = str(creado_por_usuario_id) if creado_por_usuario_id else None
+        body.update(
+            self._creator_fields_for_insert(
+                creado_por_tipo=creado_por_tipo,
+                creado_por_usuario_id=creado_por_usuario_id,
+            )
+        )
         body.pop("colonia", None)
         body["fecha_incorporacion"] = datetime.now(timezone.utc).isoformat()
         tipo_code = str(body.get("tipo") or body.get("tipo_cuenta") or "")
@@ -4420,9 +4447,12 @@ class CRMRepository:
             include_metadata=True,
             allow_title_fallback=True,
         )
-        if creado_por_tipo:
-            body["creado_por_tipo"] = creado_por_tipo
-            body["creado_por_usuario_id"] = str(creado_por_usuario_id) if creado_por_usuario_id else None
+        body.update(
+            self._creator_fields_for_insert(
+                creado_por_tipo=creado_por_tipo,
+                creado_por_usuario_id=creado_por_usuario_id,
+            )
+        )
         try:
             tenant_config = await self.get_organizacion_config(organizacion_id=organizacion_id)
             tenant_features = tenant_config.get("features") if isinstance(tenant_config, dict) else None
@@ -14072,6 +14102,7 @@ class CRMRepository:
         persona_id: UUID,
         payload: dict[str, Any],
         creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+        creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
         if not payload:
             existing = await self.get_persona(
@@ -14180,6 +14211,7 @@ class CRMRepository:
                         organizacion_id=organizacion_id,
                         payload=account_body,
                         creado_por_tipo=creado_por_tipo,
+                        creado_por_usuario_id=creado_por_usuario_id,
                     )
                 except CRMRepositoryError as exc:
                     if "propietario_usuario_id" in str(exc).lower() or "violates foreign key" in str(exc).lower():
@@ -14189,6 +14221,7 @@ class CRMRepository:
                             organizacion_id=organizacion_id,
                             payload=fallback_account,
                             creado_por_tipo=creado_por_tipo,
+                            creado_por_usuario_id=creado_por_usuario_id,
                         )
                     else:
                         raise
@@ -15422,6 +15455,7 @@ class CRMRepository:
         persona_id: str,
         patch: dict[str, Any],
         creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+        creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
         if not patch:
             raise CRMRepositoryError("contact_patch_empty")
@@ -15441,6 +15475,7 @@ class CRMRepository:
             persona_id=persona_uuid,
             payload=patch,
             creado_por_tipo=creado_por_tipo,
+            creado_por_usuario_id=creado_por_usuario_id,
         )
 
     async def update_contact_by_id(
@@ -15501,9 +15536,12 @@ class CRMRepository:
             payload=payload,
         )
         persona_body = dict(parts["persona_body"])
-        if creado_por_tipo:
-            persona_body["creado_por_tipo"] = creado_por_tipo
-            persona_body["creado_por_usuario_id"] = str(creado_por_usuario_id) if creado_por_usuario_id else None
+        persona_body.update(
+            self._creator_fields_for_insert(
+                creado_por_tipo=creado_por_tipo,
+                creado_por_usuario_id=creado_por_usuario_id,
+            )
+        )
         account_body = parts["account_body"]
         identity_phone = persona_body.get("telefono_principal_e164") or persona_body.get("telefono_movil_1_e164")
         if identity_phone:
@@ -15641,8 +15679,15 @@ class CRMRepository:
         *,
         organizacion_id: UUID,
         payload: dict[str, Any],
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+        creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
-        return await self.create_persona(organizacion_id=organizacion_id, payload=payload)
+        return await self.create_persona(
+            organizacion_id=organizacion_id,
+            payload=payload,
+            creado_por_tipo=creado_por_tipo,
+            creado_por_usuario_id=creado_por_usuario_id,
+        )
 
     async def get_persona_by_request_id(
         self,

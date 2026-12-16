@@ -1,9 +1,9 @@
 # Plan de refactor: autoría de personas, empresas y oportunidades
 
-Estado: **modelo y columnas desplegados; RPC de WhatsApp/webchat atribuyen Talia; reconciliación de backfill completada; cobertura global aún pendiente**
+Estado: **autoría obligatoria en base; guard backend local; pendiente redeploy y verificación funcional**
 Fecha: 2026-12-16 UTC
 
-> La auditoría live posterior a la aplicación de la migración está en [auditoria_actual_independencia_autoria.md](./auditoria_actual_independencia_autoria.md). El modelo de columnas está desplegado. Las RPC de alta de personas por WhatsApp/webchat ya registran Talia y sus permisos quedaron limitados al backend service role; faltan otros procesos service role y la verificación funcional de mensajes nuevos.
+> La auditoría live posterior a la aplicación de la migración está en [auditoria_actual_independencia_autoria.md](./auditoria_actual_independencia_autoria.md). Las RPC de WhatsApp/webchat ya registran Talia y solo las ejecuta service_role. La base rechaza altas nuevas sin autoría y el repositorio valida las llamadas internas. Falta redeploy del backend y verificación real por flujo.
 
 ## Objetivo
 
@@ -110,20 +110,20 @@ La autoría describe el alta, no la última modificación. Una edición, reasign
 - Imports, procesos automáticos y reparaciones aún deben quedar clasificados por flujo antes de completar la propagación.
 - Decidir cómo se repara autoría y quién tiene permiso para hacerlo.
 
-### Fase 1 — Inventario final de escritura (en curso)
+### Fase 1 — Inventario final de escritura (completada para rutas y funciones activas inspeccionadas)
 
 - Completar el mapa de todos los call sites de los métodos centrales y escrituras directas a estas tres tablas.
 - Clasificar cada uno como usuario humano, Talia o flujo externo/sistema.
 - Confirmar que `contactos` no sea usado por accidente como escritura canónica; verificar compatibilidad legacy que aún requiera sombra.
 - La auditoría live encontró RPC de WhatsApp y webchat que insertaban personas sin actor; ese hueco ya se corrigió. También identificó una RPC de conversión a cliente que puede insertar cuentas sin declararlo. Consultar [auditoria_actual_independencia_autoria.md](./auditoria_actual_independencia_autoria.md) para evidencia y conteos.
 
-### Fase 2 — Persistencia segura (parcial; migración aplicada)
+### Fase 2 — Persistencia segura (enforcement aplicado)
 
 - Crear migración, checks, FK compuesta e índices justificados.
 - Incorporar el actor obligatorio a las funciones centrales del backend y a cada flujo.
 - Añadir protección de inmutabilidad y rechazo de altas sin actor válido.
 
-Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y restricciones a las tres entidades, el trigger de inmutabilidad y la RPC tenant-scoped para resolver la identidad canónica/creador del listado de personas. Los inserts con JWT humano quedan atribuidos por `auth.uid()`. La migración está aplicada y registrada en Supabase. Los caminos identificados de auto-promoción de prospección y creación automática de oportunidades de conversación pasan `talia`; agenda pública pasa `humano_externo`. Las migraciones `20261216182445_crm_message_persona_creator_talia`, `20261216182625_crm_message_rpcs_service_role_only` y `20261216182708_crm_webchat_legacy_overload_service_role_only` corrigen la atribución de altas nuevas por WhatsApp/webchat y restringen las funciones a service_role. El backfill remoto `20261216162809` ya está reconciliado con su archivo local. La cobertura global todavía requiere clasificar otros procesos de alta de cuentas/personas. La verificación consultó SQL y privilegios; no se creó un dato de prueba en producción.
+Avance remoto: `20261216183549_crm_require_creator_actor.sql` hace que el trigger derive humanos desde `auth.uid()`, acepte actores internos confiables y rechace `desconocido` en toda inserción nueva. El repositorio local aplica la misma exigencia a sus tres métodos centrales cuando usa service role. WhatsApp/webchat clasifican personas nuevas como Talia; agenda pública como humano externo; oportunidades de conversación y auto-promoción como Talia. La conversión automatizada de oportunidad ganada atribuye su cuenta sin heredar el actor de la oportunidad. El backfill histórico quedó reconciliado con Supabase. El actor de cada entidad relacionada sigue independiente.
 
 ### Fase 3 — Lectura y panel (columnas en las tres entidades desplegadas)
 
@@ -150,9 +150,9 @@ Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y res
 
 ## Riesgos y límites conocidos
 
-- Hay rutas internas y externas que usan service role; sin clasificación explícita no se puede atribuirlas correctamente.
+- Los flujos service role deben pasar actor explícito. El repositorio y la base ahora fallan en vez de guardar `desconocido` si falta clasificación.
 - La FK del creador usa `ON DELETE RESTRICT`: un usuario con registros atribuidos no se puede borrar físicamente. Para conservar la historia, debe desactivarse; si el producto requiere borrado, habrá que definir antes una política explícita de retención/anominización.
 - La relación entre las tablas actuales `personas` y legacy `contactos` no es completa según la base consultada.
 - La tabla de auditoría general está vacía; no hay reconstrucción histórica global demostrable.
-- Hacer obligatorio el actor requiere actualizar todos los call sites en el mismo despliegue lógico para evitar que los flujos existentes fallen.
-- Esta propuesta no autoriza ni ejecuta migraciones, backfills o cambios de runtime.
+- El backend actualizado aún debe redeployarse; después hay que verificar escritura, lectura y UI en los recorridos reales.
+- El enforcement de base ya está aplicado; el runtime backend quedó actualizado localmente, pendiente del redeploy operativo.

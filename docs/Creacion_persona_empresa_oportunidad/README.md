@@ -1,6 +1,6 @@
 # Autoría de personas, empresas y oportunidades
 
-Estado: **RPC de WhatsApp/webchat corregidas para nuevas personas; historial de backfill reconciliado; inventario global de altas aún pendiente**.
+Estado: **la base exige autoría en altas nuevas; backend actualizado localmente; pendiente redeploy y verificación funcional**.
 
 Este expediente documenta cómo identificar quién creó un registro CRM —un usuario humano o Talia— por separado de su origen y de su propietario.
 
@@ -27,7 +27,7 @@ La implementación propuesta debe tomar `personas`, `cuentas` y `oportunidades` 
 - Diagnóstico de código: backend, migraciones y contratos relacionados revisados en el repositorio.
 - Modelo acordado: `usuario_humano`, `humano_externo`, `talia`, `desconocido`; agenda y formularios públicos se atribuyen a `humano_externo`.
 - Avance publicado: migración y columnas `Creado por` en personas, empresas y oportunidades.
-- Avance aplicado en Supabase: las RPC de WhatsApp/webchat que insertan personas nuevas registran `talia`; la reutilización de una persona existente no cambia su autoría. Se restringió la ejecución de todos los overloads inspeccionados a `service_role`.
+- Avance aplicado en Supabase: WhatsApp/webchat atribuyen a Talia las personas nuevas; el trigger rechaza nuevas filas `desconocido`, y los overloads RPC están restringidos a `service_role`.
 - Verificación posterior al deploy: `talia-api.service` y `talia-panel.service` activos; `/health` del API y el panel respondieron HTTP 200. Esto valida servicio disponible, no la creación real de registros por cada canal.
-- Migraciones aplicadas y registradas: `20261216153653` (autoría), `20261216162809` (backfill histórico), `20261216182445` (RPC Talia), `20261216182625` (permisos RPC) y `20261216182708` (permisos overload legado). Los archivos reconciliados están en [`supabase/migrations`](../../supabase/migrations/).
-- Pendiente: atribuir explícitamente las empresas creadas al completar personas existentes desde el asistente, cerrar el inventario de flujos service role y verificar la lectura funcional con registros nuevos. La migración de backfill faltante se recuperó localmente con contenido coincidente con Supabase.
+- Migraciones aplicadas y registradas: `20261216153653` (autoría), `20261216162809` (backfill histórico), `20261216182445` (RPC Talia), `20261216182625` y `20261216182708` (permisos RPC), y `20261216183549` (actor obligatorio). Los archivos reconciliados están en [`supabase/migrations`](../../supabase/migrations/).
+- Pendiente: redeploy del backend actualizado y verificación funcional controlada de los casos humano, Talia y humano externo. Las altas de backend con service role ahora requieren actor; los JWT humanos siguen usando `auth.uid()`.
