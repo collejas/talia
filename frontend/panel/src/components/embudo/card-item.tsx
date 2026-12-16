@@ -60,7 +60,10 @@ export function EmbudoCardItem({
   const confidenceValue = card.leadScoring?.confidence;
   const missingFieldsCount = card.leadScoring?.missingFields ?? 0;
   const evasiveAnswersCount = card.leadScoring?.evasiveAnswersCount;
-  const originBadge = useMemo(() => resolveOriginBadge(card), [card]);
+  const creatorBadge = useMemo(
+    () => resolveCreatorBadge(card),
+    [card],
+  );
   const contactOriginBadge = useMemo(() => resolveContactOriginBadge(card), [card]);
   const whatsappCtaAttribution = useMemo(
     () => resolveWhatsappCtaAttribution(card.metadata),
@@ -138,16 +141,23 @@ export function EmbudoCardItem({
               {`Evasivas: ${evasiveAnswersCount}`}
             </span>
           ) : null}
-          {originBadge ? (
-            <Badge
-              variant={originBadge.variant}
-              className={cn("text-[10px] font-semibold uppercase tracking-wide", originBadge.className)}
-              title={originBadge.title}
-            >
-              {originBadge.icon}
-              {originBadge.label}
-            </Badge>
-          ) : null}
+          <Badge
+            variant={creatorBadge.type === "talia" ? "outline" : "secondary"}
+            className={cn(
+              "text-[10px] font-semibold uppercase tracking-wide",
+              creatorBadge.type === "talia"
+                ? "border-primary/30 bg-primary/5 text-primary"
+                : "border-slate-200 bg-slate-100 text-slate-800",
+            )}
+            title="Creador registrado de la oportunidad"
+          >
+            {creatorBadge.type === "talia" ? (
+              <IconRobot className="size-3" />
+            ) : (
+              <IconUser className="size-3" />
+            )}
+            {`Creado por: ${creatorBadge.label}`}
+          </Badge>
           {contactOriginBadge ? (
             <Badge
               variant="outline"
@@ -252,59 +262,17 @@ function formatConversationCount(card: EmbudoCard): string {
   return "0"
 }
 
-function buildAutoStageTooltip(card: EmbudoCard): string {
-  if (!card.autoStage) return "Movido automáticamente";
-  const parts: string[] = ["Movido automáticamente por Tal-IA"];
-  if (card.autoStage.channel) {
-    parts.push(`Canal: ${card.autoStage.channel}`);
+function resolveCreatorBadge(card: EmbudoCard): {
+  type: "usuario_humano" | "humano_externo" | "talia" | "desconocido";
+  label: string;
+} {
+  const type = card.creadoPorTipo ?? "desconocido";
+  if (type === "talia") return { type, label: "Talia" };
+  if (type === "humano_externo") return { type, label: "Humano externo" };
+  if (type === "usuario_humano") {
+    return { type, label: card.creadoPorNombre?.trim() || "Usuario" };
   }
-  if (card.autoStage.at) {
-    try {
-      const formatted = new Date(card.autoStage.at).toLocaleString("es-MX");
-      parts.push(`Fecha: ${formatted}`);
-    } catch {
-      parts.push(`Fecha: ${card.autoStage.at}`);
-    }
-  }
-  return parts.join(" · ");
-}
-
-
-function resolveOriginBadge(
-  card: EmbudoCard,
-): { label: string; title: string; variant: "outline" | "secondary"; className?: string; icon: ReactNode } | null {
-  const createdVia = (card.createdVia || card.metadata?.created_via) as string | undefined;
-  const normalizedCreatedVia = typeof createdVia === "string" ? createdVia.trim().toLowerCase() : "";
-  const isManual = normalizedCreatedVia === "embudo_manual";
-  const isAssistantOrigin =
-    Boolean(card.autoStage) ||
-    normalizedCreatedVia.startsWith("inbox_") ||
-    normalizedCreatedVia.startsWith("assistant_") ||
-    normalizedCreatedVia.startsWith("webchat_") ||
-    normalizedCreatedVia.startsWith("whatsapp_") ||
-    normalizedCreatedVia.includes("assistant");
-
-  if (isManual) {
-    return {
-      label: "Manual",
-      title: "Oportunidad creada manualmente",
-      variant: "secondary",
-      className: "border-slate-200 bg-slate-100 text-slate-800",
-      icon: <IconUser className="size-3" />,
-    };
-  }
-
-  if (isAssistantOrigin) {
-    return {
-      label: "Tal-IA",
-      title: buildAutoStageTooltip(card),
-      variant: "outline",
-      className: "border-primary/30 bg-primary/5 text-primary",
-      icon: <IconRobot className="size-3" />,
-    };
-  }
-
-  return null;
+  return { type: "desconocido", label: "Desconocido" };
 }
 
 function resolveContactOriginBadge(

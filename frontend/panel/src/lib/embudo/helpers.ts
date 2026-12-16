@@ -160,6 +160,8 @@ export function adaptCard(card: PipelineBoardCard): EmbudoCard {
     conversacionId: resolvedConversationId,
     createdVia,
     contactOrigin,
+    creadoPorTipo: card.creado_por_tipo ?? "desconocido",
+    creadoPorNombre: card.creado_por_nombre ?? null,
     titulo: resolvedTitulo,
     nombre: resolvedNombre,
     nombreNombres:

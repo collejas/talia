@@ -42,6 +42,8 @@ export type EmbudoCard = {
   conversacionId: string | null;
   createdVia: string | null;
   contactOrigin: string | null;
+  creadoPorTipo?: "usuario_humano" | "humano_externo" | "talia" | "desconocido" | null;
+  creadoPorNombre?: string | null;
   titulo: string;
   nombre: string | null;
   nombreNombres: string | null;
@@ -135,6 +137,8 @@ export type PipelineBoardCard = {
   contacto_id: string | null;
   conversacion_id: string | null;
   origen?: string | null;
+  creado_por_tipo?: "usuario_humano" | "humano_externo" | "talia" | "desconocido" | null;
+  creado_por_nombre?: string | null;
   titulo?: string | null;
   nombre?: string | null;
   nombre_nombres?: string | null;

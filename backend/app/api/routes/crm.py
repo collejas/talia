@@ -20413,6 +20413,8 @@ class CRMPipelineBoardCard(BaseModel):
     contacto_id: UUID | None = None
     conversacion_id: UUID | None = None
     origen: str | None = None
+    creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia", "desconocido"] | None = None
+    creado_por_nombre: str | None = None
     codigo_oportunidad: str | None = None
     titulo: str
     nombre: str | None = None
@@ -60224,6 +60226,7 @@ def _card_from_opportunity(row: dict[str, Any]) -> CRMPipelineBoardCard | None:
     contacto = _ensure_dict(row.get("contacto"), default={})
     cuenta = _ensure_dict(row.get("cuenta"), default={})
     asignado = _ensure_dict(row.get("asignado"), default={})
+    creador = _ensure_dict(row.get("creador"), default={})
     contacto_persona_datos = _ensure_dict(
         contacto.get("persona_datos") or contacto.get("contacto_datos"),
         default={},
@@ -60373,6 +60376,8 @@ def _card_from_opportunity(row: dict[str, Any]) -> CRMPipelineBoardCard | None:
         contacto_id=_safe_uuid(contacto.get("id")),
         conversacion_id=conversacion_id,
         origen=origen_contacto,
+        creado_por_tipo=row.get("creado_por_tipo") or "desconocido",
+        creado_por_nombre=_clean_text(creador.get("nombre_completo")) or None,
         codigo_oportunidad=_clean_text(row.get("codigo_oportunidad")) or None,
         titulo=titulo_value,
         nombre=nombre,
