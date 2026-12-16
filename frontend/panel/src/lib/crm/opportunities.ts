@@ -27,6 +27,11 @@ type CRMOpportunityUser = {
   telefono_e164: string | null;
 };
 
+type CRMOpportunityCreator = {
+  id: string;
+  nombre_completo: string | null;
+};
+
 type CRMOpportunityAccount = {
   id: string;
   nombre: string | null;
@@ -52,6 +57,9 @@ type CRMOpportunity = {
   estado: string;
   motivo_perdida: string | null;
   propietario_usuario_id: string | null;
+  creado_por_tipo: "usuario_humano" | "humano_externo" | "talia" | "desconocido" | null;
+  creado_por_usuario_id: string | null;
+  creador?: CRMOpportunityCreator | null;
   asignado_a_usuario_id: string | null;
   asignado?: CRMOpportunityUser | null;
   metadata: Record<string, unknown> | null;

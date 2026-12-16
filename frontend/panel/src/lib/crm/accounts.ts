@@ -19,6 +19,9 @@ type CRMAccount = {
   direccion: Record<string, unknown> | null;
   propietario_usuario_id: string | null;
   propietario_nombre: string | null;
+  creado_por_tipo: "usuario_humano" | "humano_externo" | "talia" | "desconocido" | null;
+  creado_por_usuario_id: string | null;
+  creador?: { id: string; nombre_completo: string | null } | null;
   propietario?: {
     id: string;
     nombre_completo: string | null;
@@ -88,6 +91,9 @@ export async function loadCrmAccounts(): Promise<CrmAccountsPayload> {
       correo: account.correo,
       propietario_usuario_id: account.propietario_usuario_id,
       propietario_nombre: account.propietario_nombre,
+      creado_por_tipo: account.creado_por_tipo,
+      creado_por_usuario_id: account.creado_por_usuario_id,
+      creador: account.creador,
       propietario: account.propietario,
       contacto_principal_codigo_contacto: account.contacto_principal_codigo_contacto,
       contacto_principal_id: account.contacto_principal_id,

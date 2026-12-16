@@ -34,6 +34,8 @@ Conteos consultados en la base conectada; son una fotografía y pueden cambiar:
 
 Al comparar `personas` con `contactos` por el mismo `id` y `organizacion_id`, 996 personas tienen una fila correspondiente en `contactos`, 1,951 no la tienen y 248 filas de `contactos` no tienen persona correspondiente. Esto confirma que no se debe asumir que ambas tablas son espejos completos ni volver a usar `contactos` como entidad canónica.
 
+Después de aplicar la migración `20261216153653_crm_creation_attribution`, se verificaron estos conteos en Supabase: `personas` 2,948, `cuentas` 2,311 y `oportunidades` 1,418. Todas las filas existentes quedaron con `creado_por_tipo = 'desconocido'`; no se hizo atribución retroactiva sin evidencia.
+
 El plan previo ya define como modelo operativo `personas`, `cuentas`, `cuenta_personas` y `cuenta_direcciones`; `contactos` permanece como compatibilidad histórica. Véanse [`resumen_ejecutivo_cierre.md`](../Plan_personas_empresa_contactos/resumen_ejecutivo_cierre.md), [`progreso.md`](../Plan_personas_empresa_contactos/progreso.md) y [`inventario_final_compatibilidad_persona_id.md`](../Plan_personas_empresa_contactos/inventario_final_compatibilidad_persona_id.md).
 
 ## Auditoría histórica disponible

@@ -208,6 +208,12 @@ const ACCOUNT_COLUMNS: Array<{
     accessor: (row) => <span>{getAccountField(row, "propietario_nombre")}</span>,
   },
   {
+    id: "account_created_by",
+    label: "Creado por",
+    sortValue: (row) => accountCreatorLabel(row),
+    accessor: (row) => <span>{accountCreatorLabel(row)}</span>,
+  },
+  {
     id: "account_created_at",
     label: "Creado en",
     sortValue: (row) => getAccountField(row, "creado_en"),
@@ -270,6 +276,18 @@ function AccountRowActions({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+function accountCreatorLabel(row: DataTableRow): string {
+  const raw = row.raw as Record<string, unknown> | undefined;
+  const type = raw?.creado_por_tipo;
+  if (type === "talia") return "Talia";
+  if (type === "humano_externo") return "Humano externo";
+  if (type === "usuario_humano") {
+    const creator = raw?.creador as { nombre_completo?: string | null } | null | undefined;
+    return creator?.nombre_completo?.trim() || "Usuario";
+  }
+  return "Desconocido";
 }
 
 function AccountRowDetails(row: DataTableRow) {
@@ -412,6 +430,7 @@ export function AccountsDataTable({ rows }: Props) {
       "account_email",
       "account_rfc",
       "account_owner",
+      "account_created_by",
       "account_created_at",
       "actions",
     ],
@@ -433,6 +452,7 @@ export function AccountsDataTable({ rows }: Props) {
       account_email: true,
       account_rfc: true,
       account_owner: true,
+      account_created_by: true,
       account_created_at: true,
       actions: true,
     }),

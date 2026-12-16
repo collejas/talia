@@ -503,6 +503,17 @@ function buildExtraColumns(): ColumnDef<DataTableRow>[] {
       meta: { label: "Creado" },
     },
     {
+      id: "creado_por",
+      header: () => <div className="w-full">Creado por</div>,
+      accessorFn: (row) => opportunityCreatorLabel(row.raw as Record<string, unknown> | undefined),
+      cell: ({ row }) => (
+        <div className="text-sm">
+          {opportunityCreatorLabel(row.original.raw as Record<string, unknown> | undefined)}
+        </div>
+      ),
+      meta: { label: "Creado por" },
+    },
+    {
       id: "actualizado",
       header: () => <div className="w-full">Actualizado</div>,
       accessorFn: (row) => {
@@ -588,11 +599,23 @@ function buildInitialVisibility(): Record<string, boolean> {
     reinicio: false,
     probabilidad: false,
     creado: false,
+    creado_por: true,
     actualizado: false,
     cerrado: false,
     motivo: false,
     demo: false,
   };
+}
+
+function opportunityCreatorLabel(raw: Record<string, unknown> | undefined): string {
+  const type = raw?.creado_por_tipo;
+  if (type === "talia") return "Talia";
+  if (type === "humano_externo") return "Humano externo";
+  if (type === "usuario_humano") {
+    const creator = raw?.creador as { nombre_completo?: string | null } | null | undefined;
+    return creator?.nombre_completo?.trim() || "Usuario";
+  }
+  return "Desconocido";
 }
 
 function OpportunityRowDetails({
