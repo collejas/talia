@@ -281,7 +281,7 @@ function AccountRowActions({
 function accountCreatorLabel(row: DataTableRow): string {
   const raw = row.raw as Record<string, unknown> | undefined;
   const type = raw?.creado_por_tipo;
-  if (type === "talia") return "Talia";
+  if (type === "talia") return "Tal-IA";
   if (type === "humano_externo") return "Humano externo";
   if (type === "usuario_humano") {
     const creator = raw?.creador as { nombre_completo?: string | null } | null | undefined;

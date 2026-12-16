@@ -17,7 +17,7 @@ export type CreatorTypeFilterValue =
   | "desconocido";
 
 const CREATOR_TYPE_OPTIONS: Array<{ value: Exclude<CreatorTypeFilterValue, "all">; label: string }> = [
-  { value: "talia", label: "Talia" },
+  { value: "talia", label: "Tal-IA" },
   { value: "usuario_humano", label: "Usuario humano" },
   { value: "humano_externo", label: "Humano externo" },
   { value: "desconocido", label: "Desconocido" },

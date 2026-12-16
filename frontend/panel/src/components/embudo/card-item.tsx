@@ -267,7 +267,7 @@ function resolveCreatorBadge(card: EmbudoCard): {
   label: string;
 } {
   const type = card.creadoPorTipo ?? "desconocido";
-  if (type === "talia") return { type, label: "Talia" };
+  if (type === "talia") return { type, label: "Tal-IA" };
   if (type === "humano_externo") return { type, label: "Humano externo" };
   if (type === "usuario_humano") {
     return { type, label: card.creadoPorNombre?.trim() || "Usuario" };

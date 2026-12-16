@@ -609,7 +609,7 @@ function buildInitialVisibility(): Record<string, boolean> {
 
 function opportunityCreatorLabel(raw: Record<string, unknown> | undefined): string {
   const type = raw?.creado_por_tipo;
-  if (type === "talia") return "Talia";
+  if (type === "talia") return "Tal-IA";
   if (type === "humano_externo") return "Humano externo";
   if (type === "usuario_humano") {
     const creator = raw?.creador as { nombre_completo?: string | null } | null | undefined;
