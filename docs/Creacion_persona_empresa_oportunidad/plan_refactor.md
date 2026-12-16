@@ -118,9 +118,9 @@ La autoría describe el alta, no la última modificación. Una edición, reasign
 - Incorporar el actor obligatorio a las funciones centrales del backend y a cada flujo.
 - Añadir protección de inmutabilidad y rechazo de altas sin actor válido.
 
-Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y restricciones a las tres entidades, el trigger de inmutabilidad y la RPC tenant-scoped para resolver la identidad canónica/creador del listado de personas. Los inserts con JWT humano quedan atribuidos por `auth.uid()`. La migración está aplicada y registrada en Supabase. Ya se propaga `talia` en promoción automática de prospección y creación de oportunidades desde conversaciones; agenda pública pasa `humano_externo`. Otros flujos service role aún pueden quedar como `desconocido` y requieren inventario final.
+Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y restricciones a las tres entidades, el trigger de inmutabilidad y la RPC tenant-scoped para resolver la identidad canónica/creador del listado de personas. Los inserts con JWT humano quedan atribuidos por `auth.uid()`. La migración está aplicada y registrada en Supabase. Ya se propaga `talia` en promoción automática, oportunidades de conversaciones y columnas relacionadas visibles en sus listados; agenda pública pasa `humano_externo`. Queda local el cambio que clasifica la empresa nueva creada al completar una persona existente desde Talia. Otros flujos service role aún requieren inventario final.
 
-### Fase 3 — Lectura y panel (personas desplegadas; cuentas/oportunidades en desarrollo local)
+### Fase 3 — Lectura y panel (columnas en las tres entidades desplegadas)
 
 - Extender respuestas/listados de personas, cuentas y oportunidades.
 - Agregar columna `Creado por` manteniendo las columnas actuales de origen y propietario.

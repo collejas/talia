@@ -14071,6 +14071,7 @@ class CRMRepository:
         organizacion_id: UUID,
         persona_id: UUID,
         payload: dict[str, Any],
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
     ) -> dict[str, Any]:
         if not payload:
             existing = await self.get_persona(
@@ -14178,6 +14179,7 @@ class CRMRepository:
                     created_account_row = await self.create_account(
                         organizacion_id=organizacion_id,
                         payload=account_body,
+                        creado_por_tipo=creado_por_tipo,
                     )
                 except CRMRepositoryError as exc:
                     if "propietario_usuario_id" in str(exc).lower() or "violates foreign key" in str(exc).lower():
@@ -14186,6 +14188,7 @@ class CRMRepository:
                         created_account_row = await self.create_account(
                             organizacion_id=organizacion_id,
                             payload=fallback_account,
+                            creado_por_tipo=creado_por_tipo,
                         )
                     else:
                         raise
@@ -15413,7 +15416,13 @@ class CRMRepository:
             return []
         return await self.list_persona_identities(persona_id=resolved_persona_id)
 
-    async def update_persona_by_id(self, *, persona_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    async def update_persona_by_id(
+        self,
+        *,
+        persona_id: str,
+        patch: dict[str, Any],
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+    ) -> dict[str, Any]:
         if not patch:
             raise CRMRepositoryError("contact_patch_empty")
         record = await self.get_persona_by_id(persona_id=persona_id)
@@ -15431,6 +15440,7 @@ class CRMRepository:
             organizacion_id=org_uuid,
             persona_id=persona_uuid,
             payload=patch,
+            creado_por_tipo=creado_por_tipo,
         )
 
     async def update_contact_by_id(

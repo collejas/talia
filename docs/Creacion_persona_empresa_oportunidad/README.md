@@ -1,6 +1,6 @@
 # Autoría de personas, empresas y oportunidades
 
-Estado: **migración aplicada y backend/panel desplegados; ampliación de empresas y oportunidades en curso local**.
+Estado: **migración y columnas desplegadas; cierre de un flujo indirecto de Talia en curso local**.
 
 Este expediente documenta cómo identificar quién creó un registro CRM —un usuario humano o Talia— por separado de su origen y de su propietario.
 
@@ -24,7 +24,8 @@ La implementación propuesta debe tomar `personas`, `cuentas` y `oportunidades` 
 - Diagnóstico de esquema: consultado en la base Supabase conectada el 2026-12-16 UTC.
 - Diagnóstico de código: backend, migraciones y contratos relacionados revisados en el repositorio.
 - Modelo acordado: `usuario_humano`, `humano_externo`, `talia`, `desconocido`; agenda y formularios públicos se atribuyen a `humano_externo`.
-- Avance publicado: migración y primera lectura/columna `Creado por` en personas. Avance local pendiente de publicar: columna equivalente en empresas y oportunidades.
+- Avance publicado: migración y columnas `Creado por` en personas, empresas y oportunidades.
+- Avance local pendiente de publicar: atribuir como Talia la empresa nueva que pueda crearse al completar una persona existente desde los flujos del asistente.
 - Verificación posterior al deploy: `talia-api.service` y `talia-panel.service` activos; `/health` del API y el panel respondieron HTTP 200. Esto valida servicio disponible, no la creación real de registros por cada canal.
 - Migración aplicada y registrada como `20261216153653`: [`20261216153653_crm_creation_attribution.sql`](../../supabase/migrations/20261216153653_crm_creation_attribution.sql).
-- Pendiente: terminar y desplegar la columna de creador en empresas y oportunidades, completar la clasificación de flujos service role y verificar la lectura funcional con registros nuevos.
+- Pendiente: desplegar el cierre del flujo indirecto, completar la clasificación final de flujos service role y verificar la lectura funcional con registros nuevos.

@@ -3281,7 +3281,11 @@ async def update_persona(persona_id: str, patch: dict[str, Any]) -> dict[str, An
             patch[phone_key] = normalize_phone(phone_value)
     repo = CRMRepository()
     try:
-        row = await repo.update_persona_by_id(persona_id=persona_id, patch=patch)
+        row = await repo.update_persona_by_id(
+            persona_id=persona_id,
+            patch=patch,
+            creado_por_tipo="talia",
+        )
     except CRMRepositoryError as exc:
         raise StorageError(str(exc)) from exc
 
