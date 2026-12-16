@@ -13,6 +13,8 @@ Poder responder de forma confiable, para cada alta nueva del CRM:
 
 La autoría es independiente del origen, del propietario y de las asignaciones posteriores. La primera versión se limita a `personas`, `cuentas` y `oportunidades`, que son las entidades actuales. `contactos` no vuelve a ser fuente canónica.
 
+La autoría también es independiente entre entidades relacionadas: una oportunidad nueva registra a quien la creó, aunque la persona o empresa asociada ya existiera y tenga otro creador. La relación no propaga ni modifica `creado_por`; una persona o empresa puede tener varias oportunidades con autores distintos. La [regla de independencia de la autoría](./regla_independencia_autoria.md) documenta la decisión y sus ejemplos antes del siguiente refactor.
+
 ## Decisión de producto
 
 Las categorías son `usuario_humano`, `humano_externo`, `talia` y `desconocido`. Los formularios públicos y la agenda sin sesión de CRM se atribuyen a `humano_externo`; `talia` se reserva para altas efectuadas por sus herramientas o automatizaciones identificadas. Las filas históricas sin evidencia quedan `desconocido`.

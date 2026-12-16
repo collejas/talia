@@ -7,6 +7,7 @@ Este expediente documenta cómo identificar quién creó un registro CRM —un u
 ## Documentos
 
 - [Estado actual y hallazgos](./estado_actual.md): evidencia del esquema conectado, backend, diferencias entre `personas` y `contactos`, y límites de la autoría histórica.
+- [Regla de independencia de la autoría](./regla_independencia_autoria.md): decisión de producto acordada antes del siguiente refactor; cada oportunidad tiene autoría propia y no la hereda de la persona o empresa.
 - [Plan de refactor](./plan_refactor.md): propuesta de datos, seguridad, cobertura de flujos, compatibilidad y etapas de implementación.
 
 ## Relación con el refactor de personas
