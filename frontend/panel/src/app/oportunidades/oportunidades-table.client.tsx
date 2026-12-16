@@ -585,7 +585,7 @@ function buildExtraColumns(): ColumnDef<DataTableRow>[] {
         </Button>
       </div>
     ),
-    meta: { label: "Acciones", reorderable: false },
+    meta: { label: "Acciones" },
   });
 
   return extraColumns;

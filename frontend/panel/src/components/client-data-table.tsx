@@ -20,6 +20,7 @@ type Props = {
   detailDescription?: string;
   hideDefaultActions?: boolean;
   forcedColumnOrder?: string[];
+  initialColumnOrder?: string[];
   hiddenColumnIds?: string[];
 };
 
@@ -35,6 +36,7 @@ export function ClientDataTable({
   detailDescription,
   hideDefaultActions,
   forcedColumnOrder,
+  initialColumnOrder,
   hiddenColumnIds,
 }: Props) {
   return (
@@ -50,6 +52,7 @@ export function ClientDataTable({
       detailDescription={detailDescription}
       hideDefaultActions={hideDefaultActions}
       forcedColumnOrder={forcedColumnOrder}
+      initialColumnOrder={initialColumnOrder}
       hiddenColumnIds={hiddenColumnIds}
     />
   );

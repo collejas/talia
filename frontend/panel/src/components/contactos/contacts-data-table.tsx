@@ -1032,7 +1032,7 @@ export function ContactsDataTable({
         </div>
       ),
       enableSorting: false,
-      meta: { label: "Acciones", reorderable: false },
+      meta: { label: "Acciones" },
     };
 
     if (!canWrite && !canReassign && !canEditAny && !canDeleteAny) return contactExtraColumns;
@@ -1796,7 +1796,7 @@ export function ContactsDataTable({
         data={filteredData}
         columnLabels={contactColumnLabels}
         extraColumns={extraColumns}
-        forcedColumnOrder={contactColumnOrder}
+        initialColumnOrder={contactColumnOrder}
         detailDescription="Detalle del contacto"
         toolbarLeadingActions={toolbarLeadingActions}
         toolbarBelowActions={toolbarBelowActions}

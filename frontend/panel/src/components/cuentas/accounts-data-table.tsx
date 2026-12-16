@@ -377,6 +377,7 @@ export function AccountsDataTable({ rows }: Props) {
   const extraColumns = React.useMemo<ColumnDef<DataTableRow>[]>(() => [
     {
       id: "actions",
+      header: () => <div>Acciones</div>,
       cell: ({ row }) => (
         <AccountRowActions
           row={row.original}
@@ -385,7 +386,7 @@ export function AccountsDataTable({ rows }: Props) {
           onDeleteRequest={(target) => setDeleteTarget(target)}
         />
       ),
-      meta: { label: "Acciones", reorderable: false },
+      meta: { label: "Acciones" },
     },
     ...ACCOUNT_COLUMNS.map((column) => ({
       id: column.id,
@@ -465,7 +466,7 @@ export function AccountsDataTable({ rows }: Props) {
       rows={rows}
       extraColumns={extraColumns}
       hideDefaultActions
-      forcedColumnOrder={accountColumnOrder}
+      initialColumnOrder={accountColumnOrder}
       initialVisibility={accountVisibility}
       storageKey="accounts-table-column-order"
       toolbarActions={<AccountCreateDialog onCreated={() => router.refresh()} />}

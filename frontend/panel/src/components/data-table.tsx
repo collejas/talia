@@ -197,6 +197,50 @@ function normalizeSorting(order: SortingState, reference: string[]): SortingStat
   return filtered
 }
 
+function smartSortingFn<TData>(
+  rowA: Row<TData>,
+  rowB: Row<TData>,
+  columnId: string,
+): number {
+  const left = rowA.getValue<unknown>(columnId)
+  const right = rowB.getValue<unknown>(columnId)
+
+  if (left == null || left === "") return right == null || right === "" ? 0 : 1
+  if (right == null || right === "") return -1
+
+  const leftDate = sortableDate(left)
+  const rightDate = sortableDate(right)
+  if (leftDate !== null && rightDate !== null) return leftDate - rightDate
+
+  const leftNumber = sortableNumber(left)
+  const rightNumber = sortableNumber(right)
+  if (leftNumber !== null && rightNumber !== null) return leftNumber - rightNumber
+
+  return String(left).localeCompare(String(right), "es-MX", {
+    numeric: true,
+    sensitivity: "base",
+  })
+}
+
+function sortableDate(value: unknown): number | null {
+  if (value instanceof Date) {
+    const timestamp = value.getTime()
+    return Number.isNaN(timestamp) ? null : timestamp
+  }
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(value.trim())) return null
+  const timestamp = Date.parse(value)
+  return Number.isNaN(timestamp) ? null : timestamp
+}
+
+function sortableNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null
+  if (typeof value !== "string") return null
+  const normalized = value.trim().replace(/[\s$€£¥%]/g, "").replace(/^(MXN|USD|EUR)/i, "")
+  if (!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(normalized)) return null
+  const result = Number(normalized.replace(/,/g, ""))
+  return Number.isFinite(result) ? result : null
+}
+
 // Create a separate component for the drag handle
 function DragHandle({ id }: { id: number }) {
   const { attributes, listeners } = useSortable({
@@ -476,7 +520,7 @@ function createBaseColumns(
                 </DropdownMenuContent>
               </DropdownMenu>
             ),
-            meta: { label: "Acciones", reorderable: false } satisfies ColumnMeta,
+            meta: { label: "Acciones" } satisfies ColumnMeta,
           } as ColumnDef<TableRowData>,
         ]),
   ]
@@ -611,6 +655,7 @@ export function DataTable({
   toolbarBelowActions,
   selectionActions,
   forcedColumnOrder,
+  initialColumnOrder,
   hiddenColumnIds = [],
   hideDefaultActions = false,
   loading = false,
@@ -629,6 +674,7 @@ export function DataTable({
   toolbarBelowActions?: React.ReactNode
   selectionActions?: (selectedRows: TableRowData[]) => React.ReactNode
   forcedColumnOrder?: string[]
+  initialColumnOrder?: string[]
   hiddenColumnIds?: string[]
   hideDefaultActions?: boolean
   loading?: boolean
@@ -745,7 +791,7 @@ export function DataTable({
     return metricColumns.map((config) => ({
       id: config.id,
       accessorFn: (row) => extractMetric(row, config.metricKey),
-      header: () => <div className="w-full text-right">{config.label}</div>,
+      header: ({ column }) => <SortButton column={column} label={config.label} align="right" />,
       cell: ({ row }) => {
         const value = extractMetric(row.original, config.metricKey)
         return <div className="text-right tabular-nums">{formatMetric(value)}</div>
@@ -799,8 +845,14 @@ export function DataTable({
     if (!forcedColumnOrder?.length) return defaultColumnOrder
     return normalizeOrder(forcedColumnOrder, defaultColumnOrder)
   }, [defaultColumnOrder, forcedColumnOrder])
+  const initialResolvedColumnOrder = React.useMemo(
+    () => initialColumnOrder?.length
+      ? normalizeOrder(initialColumnOrder, defaultColumnOrder)
+      : defaultColumnOrder,
+    [defaultColumnOrder, initialColumnOrder],
+  )
 
-  const [columnOrder, setColumnOrder] = React.useState<string[]>(resolvedColumnOrder)
+  const [columnOrder, setColumnOrder] = React.useState<string[]>(forcedColumnOrder?.length ? resolvedColumnOrder : initialResolvedColumnOrder)
   const hasLoadedColumnOrder = React.useRef(false)
   const hasLoadedSorting = React.useRef(false)
 
@@ -830,8 +882,9 @@ export function DataTable({
   }, [storageKey, defaultColumnOrder, forcedColumnOrder, resolvedColumnOrder])
 
   React.useEffect(() => {
+    if (forcedColumnOrder?.length) return
     setColumnOrder((prev) => normalizeOrder(prev, defaultColumnOrder))
-  }, [defaultColumnOrder])
+  }, [defaultColumnOrder, forcedColumnOrder])
 
   React.useEffect(() => {
     if (!storageKey || typeof window === "undefined" || hasLoadedSorting.current) {
@@ -887,6 +940,7 @@ export function DataTable({
   const table = useReactTable({
     data,
     columns: mergedColumns,
+    defaultColumn: { sortingFn: smartSortingFn },
     state: {
       sorting,
       columnVisibility,
