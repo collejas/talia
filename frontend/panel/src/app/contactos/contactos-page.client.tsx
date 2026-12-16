@@ -18,6 +18,7 @@ export default function ContactosPageClient({ table = [] }: ContactosPageClientP
     createdFrom: "",
     createdTo: "",
     advanced: {
+      creadoPor: "all",
       origen: "",
       puesto: "",
       rolDecision: "",

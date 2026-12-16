@@ -45,7 +45,9 @@ export default async function OportunidadesPage({
 
   const payload = await loadCrmOpportunities({ ...filters, asignadoId: assignedScopeId });
 
-  const filteredRows = payload.rows;
+  const filteredRows = filters.creadoPor === "all"
+    ? payload.rows
+    : payload.rows.filter((row) => (row.raw as Record<string, unknown> | undefined)?.creado_por_tipo === filters.creadoPor);
   const channelOptions = buildChannelOptions(payload.rows);
   const initialFilterOptions: OportunidadesFilterOptions = {
     etapas: [],
@@ -107,6 +109,7 @@ function resolveFilters(params: PageSearchParams, assignedScopeId?: string): Opo
   };
 
   return {
+    creadoPor: (pick("creado_por_tipo") || "all") as OportunidadesFiltersState["creadoPor"],
     q: pick("q"),
     etapaId: pick("etapa_id") || "all",
     estado: pick("estado") || "all",

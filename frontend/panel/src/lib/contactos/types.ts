@@ -11,6 +11,7 @@ export type ContactCards = {
 };
 
 export type ContactAdvancedFilters = {
+  creadoPor: "all" | "talia" | "usuario_humano" | "humano_externo" | "desconocido";
   origen: string;
   puesto: string;
   rolDecision: string;

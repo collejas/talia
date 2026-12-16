@@ -27,6 +27,7 @@ import { Separator } from "@/components/ui/separator";
 import { ContactCatalogSelect, mergeCatalogOptions } from "@/components/contactos/contact-catalog-select";
 import { useTenantContactCatalogs } from "@/components/contactos/use-contact-catalogs";
 import { usePermissions } from "@/hooks/use-permissions";
+import { CreatorTypeFilter, matchesCreatorTypeFilter } from "@/components/crm/creator-type-filter";
 import type { DataTableRow } from "@/components/data-table";
 import type { AccountAdvancedFilters, AccountCards } from "@/lib/cuentas/types";
 
@@ -35,6 +36,7 @@ type Props = {
 };
 
 const DEFAULT_ADVANCED_FILTERS: AccountAdvancedFilters = {
+  creadoPor: "all",
   estado: "all",
   tipoCuenta: "all",
   tamano: "",
@@ -279,8 +281,13 @@ export function EmpresasPageClient({ rows }: Props) {
             <DialogDescription>Filtra empresas por campos comerciales, fiscales y de dirección.</DialogDescription>
           </DialogHeader>
           <div className="space-y-5">
-            <FilterSection title="Empresas" description="Campos generales de la cuenta.">
+            <FilterSection title="Empresas" description="Creador y campos generales de la cuenta.">
               <div className="grid gap-4 md:grid-cols-2">
+                <CreatorTypeFilter
+                  value={advancedFilters.creadoPor}
+                  onChange={(value) => setAdvancedFilters((current) => ({ ...current, creadoPor: value }))}
+                  id="accounts-created-by-filter"
+                />
                 <div className="grid gap-1.5">
                   <Label>Estado</Label>
                   <Select value={advancedFilters.estado} onValueChange={(value) => setAdvancedFilters((current) => ({ ...current, estado: value as AccountAdvancedFilters["estado"] }))}>
@@ -465,6 +472,7 @@ function matchesSearch(raw: Record<string, unknown>, term: string): boolean {
 }
 
 function matchesAdvancedFilters(raw: Record<string, unknown>, filters: AccountAdvancedFilters): boolean {
+  if (!matchesCreatorTypeFilter(raw.creado_por_tipo, filters.creadoPor)) return false;
   if (filters.estado !== "all" && normalizeSearch(getText(raw.estado)) !== filters.estado) return false;
   if (filters.tipoCuenta !== "all" && normalizeSearch(getText(raw.tipo)) !== filters.tipoCuenta) return false;
   if (filters.tamano && normalizeSearch(getText(raw.tamano)) !== normalizeSearch(filters.tamano)) return false;
@@ -491,6 +499,7 @@ function matchesAdvancedFilters(raw: Record<string, unknown>, filters: AccountAd
 
 function countAdvancedFilterSelections(filters: AccountAdvancedFilters): number {
   let count = 0;
+  if (filters.creadoPor !== "all") count += 1;
   if (filters.estado !== "all") count += 1;
   if (filters.tipoCuenta !== "all") count += 1;
   if (filters.tamano) count += 1;

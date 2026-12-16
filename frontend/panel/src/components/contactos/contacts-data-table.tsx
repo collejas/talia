@@ -49,6 +49,7 @@ import { ContactLinkFlow } from "@/components/contactos/contact-link-flow";
 import { ContactosImportador } from "@/components/contactos/contactos-importador";
 import { ContactCatalogSelect, mergeCatalogOptions } from "@/components/contactos/contact-catalog-select";
 import { useTenantContactCatalogs } from "@/components/contactos/use-contact-catalogs";
+import { CreatorTypeFilter, matchesCreatorTypeFilter } from "@/components/crm/creator-type-filter";
 
 type TableRow = z.infer<typeof schema>;
 
@@ -63,6 +64,7 @@ type SalesRepOption = {
 export type { ContactFilters } from "@/lib/contactos/types";
 
 const DEFAULT_ADVANCED_FILTERS: ContactAdvancedFilters = {
+  creadoPor: "all",
   origen: "",
   puesto: "",
   rolDecision: "",
@@ -199,6 +201,7 @@ function isSelectAll(value: string | undefined | null): boolean {
 
 function countAdvancedFilterSelections(filters: ContactAdvancedFilters): number {
   let count = 0;
+  if (filters.creadoPor !== "all") count += 1;
   if (filters.origen) count += 1;
   if (filters.puesto) count += 1;
   if (filters.rolDecision) count += 1;
@@ -248,6 +251,7 @@ function buildListParams(filters: ContactFilters, limit: number): URLSearchParam
 
 function matchesAdvancedFilters(raw: Record<string, unknown> | undefined, filters: ContactAdvancedFilters): boolean {
   if (!raw) return false;
+  if (!matchesCreatorTypeFilter(raw.creado_por_tipo, filters.creadoPor)) return false;
   const origin = normalizeFilterValue(extractString(raw, ["origen"]));
   if (filters.origen.trim() && origin !== normalizeFilterValue(filters.origen)) return false;
   if (filters.puesto.trim() && normalizeFilterValue(extractString(raw, ["puesto"])) !== normalizeFilterValue(filters.puesto)) return false;
@@ -1489,9 +1493,14 @@ export function ContactsDataTable({
           <section className="space-y-4 rounded-xl border bg-muted/20 p-4">
             <div className="space-y-1">
               <h3 className="text-sm font-semibold">Área Contactos</h3>
-              <p className="text-xs text-muted-foreground">Origen, cargo, rol, estado y fechas de creación.</p>
+              <p className="text-xs text-muted-foreground">Creador, origen, cargo, rol, estado y fechas de creación.</p>
             </div>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <CreatorTypeFilter
+                value={advancedFilters.creadoPor}
+                onChange={(value) => setAdvancedFilters((current) => ({ ...current, creadoPor: value }))}
+                id="contacts-created-by-filter"
+              />
               <div className="grid gap-1.5">
                 <Label className="text-xs font-medium text-muted-foreground">Origen</Label>
                 <Select

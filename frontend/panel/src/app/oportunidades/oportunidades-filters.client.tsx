@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CreatorTypeFilter, type CreatorTypeFilterValue } from "@/components/crm/creator-type-filter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +26,7 @@ export type OportunidadesFilterOptions = {
 };
 
 export type OportunidadesFiltersState = {
+  creadoPor: CreatorTypeFilterValue;
   q: string;
   etapaId: string;
   estado: string;
@@ -42,6 +44,7 @@ export type OportunidadesFiltersState = {
 };
 
 const EMPTY_FILTERS: OportunidadesFiltersState = {
+  creadoPor: "all",
   q: "",
   etapaId: "all",
   estado: "all",
@@ -104,6 +107,7 @@ export function OportunidadesFiltersClient({
     params.delete("creado_desde");
     params.delete("creado_hasta");
     params.delete("reinicio_min");
+    params.delete("creado_por_tipo");
 
     if (filters.q.trim()) params.set("q", filters.q.trim());
     if (filters.etapaId !== "all") params.set("etapa_id", filters.etapaId);
@@ -119,6 +123,7 @@ export function OportunidadesFiltersClient({
     if (filters.creadoDesde) params.set("creado_desde", filters.creadoDesde);
     if (filters.creadoHasta) params.set("creado_hasta", filters.creadoHasta);
     if (filters.reinicioMin) params.set("reinicio_min", filters.reinicioMin);
+    if (filters.creadoPor !== "all") params.set("creado_por_tipo", filters.creadoPor);
 
     router.push(`/oportunidades?${params.toString()}`);
     onApplied?.();
@@ -138,6 +143,11 @@ export function OportunidadesFiltersClient({
   const content = (
     <div className={variant === "modal" ? "space-y-4" : "rounded-xl border bg-white p-4 shadow-sm"}>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <CreatorTypeFilter
+          value={filters.creadoPor}
+          onChange={(value) => updateFilter("creadoPor", value)}
+          id="opportunities-created-by-filter"
+        />
         <div className="space-y-1">
           <Label htmlFor="search">Búsqueda</Label>
           <Input

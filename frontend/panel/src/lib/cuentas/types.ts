@@ -10,6 +10,7 @@ export type AccountCards = {
 };
 
 export type AccountAdvancedFilters = {
+  creadoPor: "all" | "talia" | "usuario_humano" | "humano_externo" | "desconocido";
   estado: "all" | "activo" | "inactivo";
   tipoCuenta: "all" | "empresa" | "persona_fisica_actividad_empresarial";
   tamano: string;
