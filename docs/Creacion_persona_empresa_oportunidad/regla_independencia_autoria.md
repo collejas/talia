@@ -1,6 +1,6 @@
 # Regla de independencia de la autoría
 
-Estado: **decisión de producto acordada; documentada antes del siguiente refactor**  
+Estado: **decisión de producto acordada; documentada antes del siguiente refactor**
 Fecha: 2026-12-16 UTC
 
 ## Decisión

@@ -1,6 +1,6 @@
 # Autoría de personas, empresas y oportunidades
 
-Estado: **migración y columnas desplegadas; cierre de un flujo indirecto de Talia en curso local**.
+Estado: **columnas y restricciones desplegadas; auditoría de independencia completada; cobertura de todas las altas nuevas aún pendiente**.
 
 Este expediente documenta cómo identificar quién creó un registro CRM —un usuario humano o Talia— por separado de su origen y de su propietario.
 
@@ -8,6 +8,7 @@ Este expediente documenta cómo identificar quién creó un registro CRM —un u
 
 - [Estado actual y hallazgos](./estado_actual.md): evidencia del esquema conectado, backend, diferencias entre `personas` y `contactos`, y límites de la autoría histórica.
 - [Regla de independencia de la autoría](./regla_independencia_autoria.md): decisión de producto acordada antes del siguiente refactor; cada oportunidad tiene autoría propia y no la hereda de la persona o empresa.
+- [Auditoría actual de independencia](./auditoria_actual_independencia_autoria.md): estado verificado de la base conectada, datos agregados, escrituras backend/RPC y pendientes para completar la regla.
 - [Plan de refactor](./plan_refactor.md): propuesta de datos, seguridad, cobertura de flujos, compatibilidad y etapas de implementación.
 
 ## Relación con el refactor de personas

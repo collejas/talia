@@ -1,7 +1,9 @@
 # Plan de refactor: autoría de personas, empresas y oportunidades
 
-Estado: **en implementación inicial; migración aplicada, lectura del listado de personas aún local**
+Estado: **modelo y columnas desplegados; autoría visible en panel; cobertura de procesos de alta en auditoría y pendiente de cierre**
 Fecha: 2026-12-16 UTC
+
+> La auditoría live posterior a la aplicación de la migración está en [auditoria_actual_independencia_autoria.md](./auditoria_actual_independencia_autoria.md). El modelo de columnas está desplegado, pero la clasificación de todos los procesos de escritura no está terminada; en particular faltan las RPC de alta de personas por WhatsApp/webchat y otros procesos service role.
 
 ## Objetivo
 
@@ -113,6 +115,7 @@ La autoría describe el alta, no la última modificación. Una edición, reasign
 - Completar el mapa de todos los call sites de los métodos centrales y escrituras directas a estas tres tablas.
 - Clasificar cada uno como usuario humano, Talia o flujo externo/sistema.
 - Confirmar que `contactos` no sea usado por accidente como escritura canónica; verificar compatibilidad legacy que aún requiera sombra.
+- La auditoría live encontró RPC de WhatsApp y webchat que insertan personas sin actor y una RPC de conversión a cliente que puede insertar cuentas sin declararlo. Consultar [auditoria_actual_independencia_autoria.md](./auditoria_actual_independencia_autoria.md) para evidencia y conteos.
 
 ### Fase 2 — Persistencia segura (parcial; migración aplicada)
 
@@ -120,7 +123,7 @@ La autoría describe el alta, no la última modificación. Una edición, reasign
 - Incorporar el actor obligatorio a las funciones centrales del backend y a cada flujo.
 - Añadir protección de inmutabilidad y rechazo de altas sin actor válido.
 
-Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y restricciones a las tres entidades, el trigger de inmutabilidad y la RPC tenant-scoped para resolver la identidad canónica/creador del listado de personas. Los inserts con JWT humano quedan atribuidos por `auth.uid()`. La migración está aplicada y registrada en Supabase. Ya se propaga `talia` en promoción automática, oportunidades de conversaciones y columnas relacionadas visibles en sus listados; agenda pública pasa `humano_externo`. Queda local el cambio que clasifica la empresa nueva creada al completar una persona existente desde Talia. Otros flujos service role aún requieren inventario final.
+Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y restricciones a las tres entidades, el trigger de inmutabilidad y la RPC tenant-scoped para resolver la identidad canónica/creador del listado de personas. Los inserts con JWT humano quedan atribuidos por `auth.uid()`. La migración está aplicada y registrada en Supabase. Los caminos identificados de auto-promoción de prospección y creación automática de oportunidades de conversación pasan `talia`; agenda pública pasa `humano_externo`. La auditoría remota confirma que la cobertura no está completa: las RPC activas de WhatsApp/webchat no incluyen creador en el insert de personas, y hay procesos de alta de cuentas por clasificar. No se ha creado un dato de prueba en producción.
 
 ### Fase 3 — Lectura y panel (columnas en las tres entidades desplegadas)
 

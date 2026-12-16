@@ -1,6 +1,8 @@
 # Estado actual: autoría de registros CRM
 
-Fecha de revisión: 2026-12-16 UTC  
+> Este documento conserva el diagnóstico de línea base previo a la primera migración. Para el estado remoto actual y la verificación de autoría independiente por entidad, consultar [Auditoría actual de independencia](./auditoria_actual_independencia_autoria.md).
+
+Fecha de revisión: 2026-12-16 UTC
 Estado: diagnóstico base. El refactor local comenzó después de esta revisión; los hallazgos de esquema describen la situación previa a la migración pendiente.
 
 ## Objetivo del diagnóstico
