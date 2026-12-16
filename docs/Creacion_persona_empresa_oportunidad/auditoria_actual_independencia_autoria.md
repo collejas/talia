@@ -2,15 +2,13 @@
 
 Fecha de consulta: **2026-12-16 UTC**
 Alcance: esquema remoto Supabase conectado, datos agregados de todos los tenants, funciones SQL activas y flujos de escritura del backend.
-Tipo de trabajo: solo lectura y documentación; no se modificaron esquema, datos ni código.
+Tipo de trabajo: auditoría inicial de solo lectura, seguida por la corrección documentada abajo. Se modificaron funciones/permisos SQL y se reconciliaron archivos de migración; no se modificaron filas de negocio en este paso.
 
 ## Resumen
 
 La base ya permite guardar una autoría independiente en `personas`, `cuentas` y `oportunidades`. Los datos existentes muestran oportunidades cuyo creador difiere del creador de la persona y/o empresa relacionada, y personas con varias oportunidades de autores distintos. Esto coincide con la regla de producto.
 
-La cobertura de escritura aún no es completa. Las RPC desplegadas que reciben mensajes de WhatsApp y webchat insertan una persona sin declarar creador. El backend las llama con un repositorio que usa service role; la función de trigger no puede deducir que ese alta la realizó Talia y el valor por defecto de la columna es `desconocido`. También hay otros caminos de creación automática de cuentas que deben clasificarse explícitamente.
-
-Por ello, el esquema ya representa la idea, pero no se debe considerar garantizada para toda alta nueva hasta cerrar el inventario y exigir un actor confiable en cada escritura.
+La cobertura global de escritura sigue incompleta: quedan otros caminos de creación automática de cuentas/personas por clasificar. El hueco concreto de las altas de personas en las RPC de WhatsApp y webchat ya se corrigió en la base conectada: la rama de inserción declara `talia`; la rama de reutilización conserva el creador previo. La ejecución de las tres firmas RPC inspeccionadas quedó limitada a `service_role`. Por ello, ese caso queda cerrado, pero aún no se garantiza la autoría correcta de toda alta nueva hasta terminar el inventario global.
 
 ## Base de datos conectada
 
@@ -65,7 +63,7 @@ Estas diferencias son evidencia directa de que los registros ya se pueden atribu
 
 ### Historial de migraciones
 
-Supabase reporta aplicadas `20261216153653 crm_creation_attribution` y `20261216162809 backfill_crm_creator_from_origin_all_tenants`. En el checkout local está el archivo de la primera migración, pero no se encontró un archivo local con la versión/nombre de la migración de backfill reportada por Supabase. Antes de preparar futuros cambios de esquema, hay que reconciliar el historial remoto con los archivos versionados y preservar la atribución que ya se aplicó.
+Supabase reporta aplicadas `20261216153653 crm_creation_attribution` y `20261216162809 backfill_crm_creator_from_origin_all_tenants`. El archivo local de la segunda migración se recuperó del historial remoto; el MD5 de su contenido normalizado coincide (`901e03c41e20a3a13fd6a72677d3c1c9`). Las migraciones nuevas también se guardaron con las versiones exactas registradas en Supabase: `20261216182445`, `20261216182625` y `20261216182708`.
 
 ## Backend y funciones SQL de escritura
 
@@ -86,11 +84,11 @@ En todos los casos, si se reutiliza un registro existente, su creador debe perma
 
 ### Hueco verificado: creación de personas desde WhatsApp y webchat
 
-Las funciones SQL desplegadas `registrar_mensaje_whatsapp(...)` y `registrar_mensaje_webchat(...)` buscan o crean la persona al registrar el mensaje. En la rama que inserta una persona no incluyen `creado_por_tipo` ni `creado_por_usuario_id`.
+Las funciones SQL desplegadas `registrar_mensaje_whatsapp(...)` y `registrar_mensaje_webchat(...)` buscan o crean la persona al registrar el mensaje. Antes del ajuste, la rama de inserción no incluía `creado_por_tipo` ni `creado_por_usuario_id`.
 
-El backend las invoca desde [`storage.py`](../../backend/app/services/storage.py) con `CRMRepository()` sin JWT humano. Las RPC usan funciones `SECURITY DEFINER`; aun así, `auth.uid()` no representa a Talia cuando la llamada usa service role. El trigger entonces no puede identificar a Talia y, al no recibir actor, la fila nueva queda sujeta al default `desconocido`.
+El backend las invoca desde [`storage.py`](../../backend/app/services/storage.py) con `CRMRepository()` sin JWT humano. Las RPC usan funciones `SECURITY DEFINER`; aun así, `auth.uid()` no representa a Talia cuando la llamada usa service role. Antes de la corrección, el trigger no podía identificar a Talia y la fila nueva quedaba sujeta al default `desconocido`.
 
-La migración de backfill clasificó registros existentes por origen, pero eso no cambia el código de esas RPC ni prueba el resultado de futuras inserciones. Los registros WhatsApp/Talia que se observaron fueron creados antes del backfill histórico, por lo que no se tomaron como prueba de una alta nueva posterior a ambas migraciones. No se creó un registro de prueba en producción.
+El ajuste remoto `20261216182445_crm_message_persona_creator_talia` agrega ambos campos en los inserts nuevos con `talia` y `NULL`. La migración `20261216182625_crm_message_rpcs_service_role_only` limita las firmas activas de WhatsApp y webchat a `service_role`; al detectar que el overload legado de webchat también heredaba EXECUTE público, `20261216182708_crm_webchat_legacy_overload_service_role_only` lo restringe de igual manera. La verificación live confirmó que anon y authenticated no ejecutan ninguna de las tres firmas; service_role sí. No se creó un mensaje de prueba en producción, así que esto verifica definición y permisos, no el ciclo funcional extremo a extremo.
 
 La oportunidad de conversación es un camino distinto: el backend la crea mediante `ensure_conversation_opportunity()` y establece explícitamente `talia`. Así, puede haber una oportunidad correcta con una persona nueva que haya quedado `desconocido`; hay que arreglar ambas escrituras de forma independiente.
 
@@ -107,7 +105,7 @@ La oportunidad de conversación es un camino distinto: el backend la crea median
 
 1. **Definir un actor explícito en el backend**: humano autenticado con su UUID, `talia` o `humano_externo`. El dato debe venir de una identidad validada o del propio proceso confiable, no de un campo libre del cliente/webhook.
 2. **Hacer obligatoria la atribución en las funciones centrales de alta** de persona, cuenta y oportunidad. Las escrituras internas con service role deben proporcionar actor; si no lo hacen, la operación debe fallar o quedar bloqueada durante la transición, no clasificarse silenciosamente.
-3. **Actualizar las RPC de mensajería**: las inserciones de personas nuevas en WhatsApp y webchat deben quedar como Talia según la decisión del producto. La rama de persona existente debe seguir sin tocar su creador. Limitar quién puede ejecutar las funciones y no aceptar una etiqueta de creador arbitraria en parámetros de webhook.
+3. **RPC de mensajería (cerrado para WhatsApp/webchat)**: las personas nuevas insertadas por esas RPC quedan como Talia; la persona existente conserva su creador. Las firmas consultadas aceptan ejecución solo de service_role. La ingesta de correo y los demás canales siguen dentro del inventario pendiente.
 4. **Reconciliar caminos de cuenta derivados de una oportunidad**: documentar por qué la RPC remota `ensure_cliente_from_oportunidad` permanece disponible sin su antiguo trigger automático y confirmar si debe mantenerse o retirarse; clasificar su inserción y el helper local `_ensure_oportunidad_cuenta()` antes de volver a usarlos.
 5. **Cerrar el inventario de rutas/canales**, incluyendo recepción de correo, promoción manual desde Inbox, importación, conversión de prospectos, altas guiadas persona+cuenta y reintentos/idempotencia. En una operación que crea persona y cuenta nuevas, ambas reciben al actor del evento; si reutiliza una de ellas, su autoría no cambia.
 6. **Mantener la protección de inmutabilidad y tenant**. Revisar cualquier RPC `SECURITY DEFINER` para validar organización, limitar `EXECUTE` y distinguir un valor interno confiable de entrada de cliente. No relajar RLS ni la FK compuesta.
@@ -120,13 +118,14 @@ La oportunidad de conversación es un camino distinto: el backend la crea median
 - **Separación de registros**: demostrada por datos live; oportunidad y entidades relacionadas tienen creadores distintos en casos existentes.
 - **Atribución humana autenticada**: cubierta por `auth.uid()` cuando la inserción conserva el JWT.
 - **Atribución Talia de oportunidades de conversación**: explícita en el backend.
-- **Atribución Talia de nuevas personas creadas por RPC de WhatsApp/webchat**: no garantizada en el SQL desplegado; es el primer ajuste pendiente.
+- **Atribución Talia de nuevas personas creadas por RPC de WhatsApp/webchat**: corregida y verificada en la definición SQL desplegada; falta una comprobación funcional con una comunicación nueva real o controlada.
 - **Cobertura global de escrituras automáticas de cuentas/personas/oportunidades**: incompleta hasta convertir el actor en requisito y clasificar cada call site.
 - **Verificación funcional post-backfill**: pendiente; la auditoría no insertó datos de prueba ni verificó un flujo productivo nuevo.
 
 ## Referencias locales revisadas
 
 - Migración local de autoría: [`20261216153653_crm_creation_attribution.sql`](../../supabase/migrations/20261216153653_crm_creation_attribution.sql).
+- Backfill reconciliado: [`20261216162809_backfill_crm_creator_from_origin_all_tenants.sql`](../../supabase/migrations/20261216162809_backfill_crm_creator_from_origin_all_tenants.sql); no volver a ejecutarlo en la base ya actualizada.
 - Repositorio y selección de credencial: [`CRMRepository`](../../backend/app/repositories/crm.py), métodos `create_persona`, `create_account`, `create_opportunity`, `ensure_conversation_opportunity` y `_create_opportunity_from_contact`.
 - Rutas CRM: [`backend/app/api/routes/crm.py`](../../backend/app/api/routes/crm.py), altas de persona/cuenta/oportunidad, conversión de prospección, promoción de Inbox y agenda pública.
 - Registro de mensajes: [`backend/app/services/storage.py`](../../backend/app/services/storage.py), wrappers `register_webchat_message`, `register_whatsapp_message` y `ensure_conversation_opportunity`.
