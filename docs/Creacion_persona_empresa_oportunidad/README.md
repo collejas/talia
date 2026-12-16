@@ -1,0 +1,27 @@
+# Autoría de personas, empresas y oportunidades
+
+Estado de documentación: **diagnóstico completado; refactor aún no implementado**.
+
+Este expediente documenta cómo identificar quién creó un registro CRM —un usuario humano o Talia— por separado de su origen y de su propietario.
+
+## Documentos
+
+- [Estado actual y hallazgos](./estado_actual.md): evidencia del esquema conectado, backend, diferencias entre `personas` y `contactos`, y límites de la autoría histórica.
+- [Plan de refactor](./plan_refactor.md): propuesta de datos, seguridad, cobertura de flujos, compatibilidad y etapas de implementación.
+
+## Relación con el refactor de personas
+
+El modelo canónico de personas y empresas ya está documentado en [`resumen_ejecutivo_cierre.md`](../Plan_personas_empresa_contactos/resumen_ejecutivo_cierre.md), con progreso y compatibilidad detallados en:
+
+- [`resumen_ejecutivo_cierre.md`](../Plan_personas_empresa_contactos/resumen_ejecutivo_cierre.md)
+- [`progreso.md`](../Plan_personas_empresa_contactos/progreso.md)
+- [`inventario_final_compatibilidad_persona_id.md`](../Plan_personas_empresa_contactos/inventario_final_compatibilidad_persona_id.md)
+
+La implementación propuesta debe tomar `personas`, `cuentas` y `oportunidades` como entidades CRM. `contactos` se trata como legado/compatibilidad; no debe convertirse otra vez en fuente de verdad.
+
+## Estado
+
+- Diagnóstico de esquema: consultado en la base Supabase conectada el 2026-12-16 UTC.
+- Diagnóstico de código: backend, migraciones y contratos relacionados revisados en el repositorio.
+- Cambios de base de datos o backend: ninguno.
+- Pendiente: acordar clasificación de altas públicas/externas y aprobar la implementación del plan.
