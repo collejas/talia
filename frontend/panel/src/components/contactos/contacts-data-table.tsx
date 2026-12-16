@@ -156,6 +156,17 @@ function normalizeLabel(value: unknown): string {
   return trimmed.length ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1) : "Desconocido";
 }
 
+function getContactCreatorLabel(raw: Record<string, unknown> | undefined): string {
+  const type = raw?.creado_por_tipo;
+  if (type === "talia") return "Talia";
+  if (type === "humano_externo") return "Humano externo";
+  if (type === "usuario_humano") {
+    const name = extractString(raw, ["creado_por_nombre"]);
+    return name || "Usuario";
+  }
+  return "Desconocido";
+}
+
 function normalizeFilterValue(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.trim().toLowerCase();
@@ -477,10 +488,10 @@ const CONTACT_COLUMNS: Array<{
   {
     id: "created_by",
     label: "Creado por",
-    sortValue: (row) => formatContactValue((row.raw as Record<string, unknown> | undefined)?.creado_por_nombre),
+    sortValue: (row) => getContactCreatorLabel(row.raw as Record<string, unknown> | undefined),
     accessor: (row) => {
       const raw = row.raw as Record<string, unknown> | undefined;
-      return <span>{formatContactValue(raw?.creado_por_nombre)}</span>;
+      return <span>{getContactCreatorLabel(raw)}</span>;
     },
     defaultVisible: true,
   },
@@ -1034,6 +1045,7 @@ export function ContactsDataTable({
       "contact_phone",
       "contact_email",
       "contact_owner",
+      "created_by",
       "contact_created_at",
       "acciones",
     ],
@@ -1054,6 +1066,7 @@ export function ContactsDataTable({
       contact_phone: true,
       contact_email: true,
       contact_owner: true,
+      created_by: true,
       contact_created_at: true,
       acciones: true,
     }),
