@@ -1,6 +1,6 @@
 # Plan de refactor: autoría de personas, empresas y oportunidades
 
-Estado: **propuesta documentada; no implementada**  
+Estado: **en implementación inicial; migración aplicada, lectura del listado de personas aún local**
 Fecha: 2026-12-16 UTC
 
 ## Objetivo
@@ -13,11 +13,9 @@ Poder responder de forma confiable, para cada alta nueva del CRM:
 
 La autoría es independiente del origen, del propietario y de las asignaciones posteriores. La primera versión se limita a `personas`, `cuentas` y `oportunidades`, que son las entidades actuales. `contactos` no vuelve a ser fuente canónica.
 
-## Decisión de producto pendiente antes de migrar
+## Decisión de producto
 
-Hay altas públicas o automáticas en las que el iniciador puede ser una persona externa sin cuenta GEOACTIV. Hay que definir si se representan como `usuario_humano` sin `creador_usuario_id`, si se consideran creadas por Talia cuando Talia ejecuta efectivamente el alta, o si requieren una categoría separada como `externo`.
-
-La propuesta mantiene como categorías de negocio principales `usuario_humano` y `talia`. Para filas históricas sin evidencia se necesita permitir `desconocido`; esta categoría no es una atribución de negocio, sino una forma honesta de representar registros previos. La regla para formularios públicos y procesos de sistema debe quedar documentada antes de hacer obligatorios los valores para las altas nuevas.
+Las categorías son `usuario_humano`, `humano_externo`, `talia` y `desconocido`. Los formularios públicos y la agenda sin sesión de CRM se atribuyen a `humano_externo`; `talia` se reserva para altas efectuadas por sus herramientas o automatizaciones identificadas. Las filas históricas sin evidencia quedan `desconocido`.
 
 ## Modelo de datos propuesto
 
@@ -25,7 +23,7 @@ Agregar columnas reales —no JSON— en `personas`, `cuentas` y `oportunidades`
 
 | Columna | Uso |
 |---|---|
-| `creado_por_tipo` | `usuario_humano`, `talia` o `desconocido` durante transición/histórico |
+| `creado_por_tipo` | `usuario_humano`, `humano_externo`, `talia` o `desconocido` durante transición/histórico |
 | `creado_por_usuario_id` | FK al usuario de la misma organización; solo aplica si el actor fue un usuario GEOACTIV |
 
 Usar `creado_en` existente como instante del alta. No cambiar ni reutilizar `propietario_usuario_id`.
@@ -101,25 +99,28 @@ La autoría describe el alta, no la última modificación. Una edición, reasign
 
 ## Fases de ejecución
 
-### Fase 0 — Cerrar contrato
+### Fase 0 — Contrato (completada)
 
-- Acordar valores exactos de `creado_por_tipo`.
-- Definir formularios públicos, invitados, imports, procesos automáticos y migraciones.
+- Valores acordados: `usuario_humano`, `humano_externo`, `talia`, `desconocido`.
+- Formularios y agenda públicos: `humano_externo`.
+- Imports, procesos automáticos y reparaciones aún deben quedar clasificados por flujo antes de completar la propagación.
 - Decidir cómo se repara autoría y quién tiene permiso para hacerlo.
 
-### Fase 1 — Inventario final de escritura
+### Fase 1 — Inventario final de escritura (en curso)
 
 - Completar el mapa de todos los call sites de los métodos centrales y escrituras directas a estas tres tablas.
 - Clasificar cada uno como usuario humano, Talia o flujo externo/sistema.
 - Confirmar que `contactos` no sea usado por accidente como escritura canónica; verificar compatibilidad legacy que aún requiera sombra.
 
-### Fase 2 — Persistencia segura
+### Fase 2 — Persistencia segura (parcial; migración aplicada)
 
 - Crear migración, checks, FK compuesta e índices justificados.
 - Incorporar el actor obligatorio a las funciones centrales del backend y a cada flujo.
 - Añadir protección de inmutabilidad y rechazo de altas sin actor válido.
 
-### Fase 3 — Lectura y panel
+Avance remoto: `20261216153653_crm_creation_attribution.sql` agrega campos y restricciones a las tres entidades, el trigger de inmutabilidad y la RPC tenant-scoped para resolver la identidad canónica/creador del listado de personas. Los inserts con JWT humano quedan atribuidos por `auth.uid()`. La migración está aplicada y registrada en Supabase. Las escrituras service role todavía pueden quedar como `desconocido`; se requiere terminar la propagación de actor para Talia y humano externo, además de actualizar cada ruta humana que no conserve JWT.
+
+### Fase 3 — Lectura y panel (personas en curso; cuentas/oportunidades parcial)
 
 - Extender respuestas/listados de personas, cuentas y oportunidades.
 - Agregar columna `Creado por` manteniendo las columnas actuales de origen y propietario.
@@ -145,6 +146,7 @@ La autoría describe el alta, no la última modificación. Una edición, reasign
 ## Riesgos y límites conocidos
 
 - Hay rutas internas y externas que usan service role; sin clasificación explícita no se puede atribuirlas correctamente.
+- La FK del creador usa `ON DELETE RESTRICT`: un usuario con registros atribuidos no se puede borrar físicamente. Para conservar la historia, debe desactivarse; si el producto requiere borrado, habrá que definir antes una política explícita de retención/anominización.
 - La relación entre las tablas actuales `personas` y legacy `contactos` no es completa según la base consultada.
 - La tabla de auditoría general está vacía; no hay reconstrucción histórica global demostrable.
 - Hacer obligatorio el actor requiere actualizar todos los call sites en el mismo despliegue lógico para evitar que los flujos existentes fallen.

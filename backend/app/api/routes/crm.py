@@ -4311,6 +4311,9 @@ class CRMAccount(BaseModel):
     id: UUID
     organizacion_id: UUID
     nombre: str
+    creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia", "desconocido"] | None = None
+    creado_por_usuario_id: UUID | None = None
+    creador: dict[str, Any] | None = None
     alias: str | None = None
     tipo: str | None = None
     estado: str | None = None
@@ -14828,6 +14831,9 @@ class CRMOpportunity(BaseModel):
     metadata: dict | None = None
     creado_en: str
     actualizado_en: str
+    creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia", "desconocido"] | None = None
+    creado_por_usuario_id: UUID | None = None
+    creador: dict[str, Any] | None = None
     cerrado_en: str | None = None
     asignado: CRMUserSummary | None = None
     propietario: CRMUserSummary | None = None
@@ -14927,6 +14933,8 @@ class CRMOpportunitiesResponse(BaseModel):
 class CRMContact(BaseModel):
     id: UUID
     organizacion_id: UUID
+    creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia", "desconocido"] | None = None
+    creado_por_usuario_id: UUID | None = None
     cuenta_id: UUID | None = None
     codigo_contacto: str | None = None
     nombre_nombres: str | None = None
@@ -19113,6 +19121,7 @@ class CRMContactTimelineEntry(BaseModel):
 
 class CRMContactListRow(BaseModel):
     contacto_id: UUID
+    persona_id: UUID | None = None
     codigo_contacto: str | None = None
     codigo_cuenta: str | None = None
     cuenta_id: UUID | None = None
@@ -19128,6 +19137,9 @@ class CRMContactListRow(BaseModel):
     company_name: str | None = None
     propietario_id: UUID | None = None
     propietario_nombre: str | None = None
+    creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia", "desconocido"] | None = None
+    creado_por_usuario_id: UUID | None = None
+    creado_por_nombre: str | None = None
     ultimo_contacto_en: datetime | None = None
     conversaciones: int | None = None
     notes: str | None = None
@@ -30861,12 +30873,31 @@ async def get_personas_list_legacy(
         for persona_id in (_safe_uuid(row.get("contacto_id") or row.get("id")) for row in rows)
         if persona_id
     ]
-    relations_by_persona_id: dict[str, dict[str, Any]] = {}
+    creator_by_contact_id: dict[str, dict[str, Any]] = {}
     if persona_ids:
+        try:
+            creator_rows = await repo.personas_creadores_list(
+                usuario_token=user_token,
+                organizacion_id=organizacion_id,
+                contacto_ids=persona_ids,
+            )
+            creator_by_contact_id = {
+                str(item.get("contacto_id")): item
+                for item in creator_rows
+                if item.get("contacto_id")
+            }
+        except CRMRepositoryError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+    canonical_persona_ids = [
+        _safe_uuid(creator_by_contact_id.get(str(value), {}).get("persona_id")) or value
+        for value in persona_ids
+    ]
+    relations_by_persona_id: dict[str, dict[str, Any]] = {}
+    if canonical_persona_ids:
         try:
             account_relations = await repo.list_persona_account_relations_by_persona_ids(
                 organizacion_id=organizacion_id,
-                persona_ids=persona_ids,
+                persona_ids=canonical_persona_ids,
             )
             for relation in account_relations:
                 persona_key = str(relation.get("persona_id") or "").strip()
@@ -30876,12 +30907,18 @@ async def get_personas_list_legacy(
             relations_by_persona_id = {}
     for row in rows:
         normalized_row = dict(row)
-        persona_key = str(normalized_row.get("contacto_id") or normalized_row.get("id") or "").strip()
+        legacy_contact_id = str(normalized_row.get("contacto_id") or normalized_row.get("id") or "").strip()
+        creator = creator_by_contact_id.get(legacy_contact_id)
+        if creator:
+            normalized_row.update(creator)
+        else:
+            normalized_row.setdefault("persona_id", normalized_row.get("contacto_id") or normalized_row.get("id"))
+        persona_key = str(normalized_row.get("persona_id") or legacy_contact_id).strip()
         relation = relations_by_persona_id.get(persona_key)
         if relation and not normalized_row.get("cuenta_id"):
             normalized_row["cuenta_id"] = relation.get("cuenta_id")
         owner_user_id = _contact_owner_user_id(row)
-        persona_id = _safe_uuid(row.get("contacto_id") or row.get("id"))
+        persona_id = _safe_uuid(normalized_row.get("persona_id") or row.get("contacto_id") or row.get("id"))
         can_view_sensitive_fields = await _can_view_contact_sensitive_fields(
             repo=repo,
             persona_id=persona_id,
@@ -51424,6 +51461,7 @@ async def public_web_booking_create(
             raise HTTPException(status_code=400, detail="attendee_identity_required")
         persona_row = await repo.create_persona(
             organizacion_id=organizacion_uuid,
+            creado_por_tipo="humano_externo",
             payload={
                 "nombre_completo": attendee_name or "Lead agenda web",
                 "correo": attendee_email,
@@ -51485,6 +51523,7 @@ async def public_web_booking_create(
     try:
         opportunity_row = await repo.create_opportunity(
             organizacion_id=organizacion_uuid,
+            creado_por_tipo="humano_externo",
             payload={
                 "contacto_principal_id": str(contact_uuid),
                 "etapa_id": str(stage_id),

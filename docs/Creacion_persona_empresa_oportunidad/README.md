@@ -1,6 +1,6 @@
 # Autoría de personas, empresas y oportunidades
 
-Estado de documentación: **diagnóstico completado; refactor aún no implementado**.
+Estado: **refactor en curso; migración aplicada en Supabase, backend/panel aún locales**.
 
 Este expediente documenta cómo identificar quién creó un registro CRM —un usuario humano o Talia— por separado de su origen y de su propietario.
 
@@ -23,5 +23,7 @@ La implementación propuesta debe tomar `personas`, `cuentas` y `oportunidades` 
 
 - Diagnóstico de esquema: consultado en la base Supabase conectada el 2026-12-16 UTC.
 - Diagnóstico de código: backend, migraciones y contratos relacionados revisados en el repositorio.
-- Cambios de base de datos o backend: ninguno.
-- Pendiente: acordar clasificación de altas públicas/externas y aprobar la implementación del plan.
+- Modelo acordado: `usuario_humano`, `humano_externo`, `talia`, `desconocido`; agenda y formularios públicos se atribuyen a `humano_externo`.
+- Avance local: migración aditiva, consulta de autoría para el listado canónico de personas y columna visible `Creado por`.
+- Migración aplicada y registrada como `20261216153653`: [`20261216153653_crm_creation_attribution.sql`](../../supabase/migrations/20261216153653_crm_creation_attribution.sql).
+- Pendiente: propagar actor explícito en todos los flujos service role, completar lectura de cuentas y oportunidades, y verificar el despliegue.

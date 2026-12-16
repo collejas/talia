@@ -475,6 +475,16 @@ const CONTACT_COLUMNS: Array<{
     defaultVisible: true,
   },
   {
+    id: "created_by",
+    label: "Creado por",
+    sortValue: (row) => formatContactValue((row.raw as Record<string, unknown> | undefined)?.creado_por_nombre),
+    accessor: (row) => {
+      const raw = row.raw as Record<string, unknown> | undefined;
+      return <span>{formatContactValue(raw?.creado_por_nombre)}</span>;
+    },
+    defaultVisible: true,
+  },
+  {
     id: "contact_created_at",
     label: "Creado en",
     sortValue: (row) => formatContactValue((row.raw as Record<string, unknown> | undefined)?.creado_en),

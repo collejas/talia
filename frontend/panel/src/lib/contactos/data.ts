@@ -31,6 +31,9 @@ type CrmContactListRow = {
   company_name: string | null;
   propietario_id: string | null;
   propietario_nombre: string | null;
+  creado_por_tipo: "usuario_humano" | "humano_externo" | "talia" | "desconocido" | null;
+  creado_por_usuario_id: string | null;
+  creado_por_nombre: string | null;
   ultimo_contacto_en: string | null;
   conversaciones: number | null;
   notes: string | null;
@@ -235,6 +238,9 @@ function mapTable(payload?: CrmContactListRow[] | null): ContactTableRow[] {
         company_name: row.company_name,
         propietario_id: row.propietario_id,
         propietario_nombre: row.propietario_nombre,
+        creado_por_tipo: row.creado_por_tipo,
+        creado_por_usuario_id: row.creado_por_usuario_id,
+        creado_por_nombre: row.creado_por_nombre,
         ultimo_contacto_en: row.ultimo_contacto_en,
         conversaciones: conversations,
         notes: row.notes,

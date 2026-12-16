@@ -1277,6 +1277,9 @@ class CRMRepository:
             "dominio_comercial",
             "creado_en",
             "actualizado_en",
+            "creado_por_tipo",
+            "creado_por_usuario_id",
+            "creador:usuarios!oportunidades_creador_usuario_org_fkey(id,nombre_completo)",
             "cerrado_en",
             "ultima_actividad_en",
             "ultima_interaccion_contacto_en",
@@ -1379,12 +1382,12 @@ class CRMRepository:
             "offset": str(offset),
         }
         if lite:
-            params["select"] = "id,organizacion_id,nombre,razon_social,codigo_cuenta,creado_en,actualizado_en"
+            params["select"] = "id,organizacion_id,nombre,razon_social,codigo_cuenta,creado_por_tipo,creado_por_usuario_id,creado_en,actualizado_en"
         else:
             params["select"] = (
                 "id,organizacion_id,nombre,alias,tipo,estado,industria,tamano,sitio_web,telefono,correo,direccion,"
                 "propietario_usuario_id,propietario:usuarios!cuentas_propietario_usuario_org_fkey(id,nombre_completo,correo),"
-                "metadata,creado_en,actualizado_en,codigo_cuenta,razon_social,rfc,regimen_capital,uso_cfdi,metodo_pago,forma_pago,"
+                "metadata,creado_por_tipo,creado_por_usuario_id,creador:usuarios!cuentas_creador_usuario_org_fkey(id,nombre_completo),creado_en,actualizado_en,codigo_cuenta,razon_social,rfc,regimen_capital,uso_cfdi,metodo_pago,forma_pago,"
                 "email_facturacion,tipo_industria,notas,necesidad_proposito,tipo_vialidad,nombre_vialidad,numero_exterior,"
                 "letra_exterior,edificio,edificio_piso,numero_interior,letra_interior,tipo_asentamiento,"
                 "tipo_centro_comercial,corredor_industrial,numero_local,codigo_postal,clave_entidad,entidad,clave_municipio,"
@@ -3515,8 +3518,13 @@ class CRMRepository:
         *,
         organizacion_id: UUID,
         payload: dict[str, Any],
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+        creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
         body = _normalize_account_type_payload({"organizacion_id": str(organizacion_id), **payload})
+        if creado_por_tipo:
+            body["creado_por_tipo"] = creado_por_tipo
+            body["creado_por_usuario_id"] = str(creado_por_usuario_id) if creado_por_usuario_id else None
         body.pop("colonia", None)
         body["fecha_incorporacion"] = datetime.now(timezone.utc).isoformat()
         tipo_code = str(body.get("tipo") or body.get("tipo_cuenta") or "")
@@ -4404,12 +4412,17 @@ class CRMRepository:
         *,
         organizacion_id: UUID,
         payload: dict[str, Any],
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+        creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
         body = _normalize_opportunity_payload(
             {"organizacion_id": str(organizacion_id), **payload},
             include_metadata=True,
             allow_title_fallback=True,
         )
+        if creado_por_tipo:
+            body["creado_por_tipo"] = creado_por_tipo
+            body["creado_por_usuario_id"] = str(creado_por_usuario_id) if creado_por_usuario_id else None
         try:
             tenant_config = await self.get_organizacion_config(organizacion_id=organizacion_id)
             tenant_features = tenant_config.get("features") if isinstance(tenant_config, dict) else None
@@ -8064,6 +8077,7 @@ class CRMRepository:
 
         create_body: dict[str, Any] = {
             "organizacion_id": str(organizacion_id),
+            "creado_por_tipo": "talia",
             "contacto_principal_id": str(contacto_id),
             "etapa_id": str(stage_id),
             "titulo": titulo,
@@ -15467,6 +15481,8 @@ class CRMRepository:
         *,
         organizacion_id: UUID,
         payload: dict[str, Any],
+        creado_por_tipo: Literal["usuario_humano", "humano_externo", "talia"] | None = None,
+        creado_por_usuario_id: UUID | None = None,
     ) -> dict[str, Any]:
         persona_id = uuid4()
         parts = self._build_contact_write_parts(
@@ -15475,6 +15491,9 @@ class CRMRepository:
             payload=payload,
         )
         persona_body = dict(parts["persona_body"])
+        if creado_por_tipo:
+            persona_body["creado_por_tipo"] = creado_por_tipo
+            persona_body["creado_por_usuario_id"] = str(creado_por_usuario_id) if creado_por_usuario_id else None
         account_body = parts["account_body"]
         identity_phone = persona_body.get("telefono_principal_e164") or persona_body.get("telefono_movil_1_e164")
         if identity_phone:
@@ -15506,6 +15525,8 @@ class CRMRepository:
                 account_row = await self.create_account(
                     organizacion_id=organizacion_id,
                     payload=account_body,
+                    creado_por_tipo=creado_por_tipo,
+                    creado_por_usuario_id=creado_por_usuario_id,
                 )
             except CRMRepositoryError as exc:
                 if "propietario_usuario_id" in str(exc).lower() or "violates foreign key" in str(exc).lower():
@@ -15514,6 +15535,8 @@ class CRMRepository:
                     account_row = await self.create_account(
                         organizacion_id=organizacion_id,
                         payload=fallback_account,
+                        creado_por_tipo=creado_por_tipo,
+                        creado_por_usuario_id=creado_por_usuario_id,
                     )
                 else:
                     raise
@@ -19872,6 +19895,27 @@ class CRMRepository:
         data = resp.json()
         if not isinstance(data, list):
             raise CRMRepositoryError(f"Respuesta inesperada en personas_list: {data!r}")
+        return data
+
+    async def personas_creadores_list(
+        self,
+        *,
+        usuario_token: str,
+        organizacion_id: UUID,
+        contacto_ids: list[UUID],
+    ) -> list[dict[str, Any]]:
+        if not contacto_ids:
+            return []
+        resp = await self._request_with_user(
+            "POST",
+            "/rest/v1/rpc/panel_personas_creadores",
+            token=usuario_token,
+            json={"p_organizacion_id": str(organizacion_id), "p_ids": [str(value) for value in contacto_ids]},
+            organizacion_id=organizacion_id,
+        )
+        data = resp.json()
+        if not isinstance(data, list):
+            raise CRMRepositoryError(f"Respuesta inesperada en personas_creadores_list: {data!r}")
         return data
 
     async def contactos_list(

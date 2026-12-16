@@ -283,6 +283,7 @@ async def _auto_promote_prospecto_locked(
             persona_ref = await local_repo.create_persona(
                 organizacion_id=org_uuid,
                 payload=persona_payload,
+                creado_por_tipo="talia",
             )
         except CRMRepositoryError as exc:
             log_event(
@@ -374,6 +375,7 @@ async def _auto_promote_prospecto_locked(
             oportunidad = await local_repo.create_opportunity(
                 organizacion_id=org_uuid,
                 payload=opportunity_payload,
+                creado_por_tipo="talia",
             )
         except CRMRepositoryError as exc:
             log_event(
