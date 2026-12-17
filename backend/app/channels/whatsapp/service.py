@@ -4834,6 +4834,10 @@ async def _generate_assistant_reply(
             payload["instructions"] = profile["instructions"].replace("{{conversacion_id}}", conversation_id)
             payload["tools"] = filtered_assistant_tools if include_tools else []
             payload.pop("enabled_tools", None)
+            # Estos campos identifican el perfil dentro de Tal-IA; no son
+            # parámetros de Responses API y no deben llegar a responses.create.
+            payload.pop("prompt_id", None)
+            payload.pop("prompt_version", None)
             return payload
         if assistant.is_prompt:
             raise RuntimeError("whatsapp_local_profile_not_configured")
